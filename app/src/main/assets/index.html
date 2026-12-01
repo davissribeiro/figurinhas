@@ -16,6 +16,7 @@
   button:active{filter:brightness(.9)}
   button.sec{background:#e7ecef;color:var(--txt)}
   button.perigo{background:var(--perigo)}
+  button.destaque{background:linear-gradient(90deg,#128C7E,#25D366);width:100%}
   button:disabled{opacity:.45}
   input,select{font:inherit;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;width:100%;background:#fff;color:var(--txt)}
   .tela{display:none;flex-direction:column;height:100%}
@@ -29,11 +30,12 @@
 
   /* Home */
   .pacote{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
-  .pacote img,.pacote .sem{width:52px;height:52px;border-radius:10px;background:#eef1f3 center/contain no-repeat;object-fit:contain}
+  .pacote img,.pacote .sem{width:52px;height:52px;border-radius:10px;background:#eef1f3;object-fit:contain}
   .pacote .sem{display:flex;align-items:center;justify-content:center;font-size:26px}
   .pacote .info{flex:1;min-width:0}
   .pacote b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pacote small{color:var(--sub)}
+  .tag{display:inline-block;font-size:11px;font-weight:700;background:#e0f6ea;color:var(--verde);border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:middle}
   .vazio{text-align:center;color:var(--sub);padding:48px 16px}
   .vazio .big{font-size:56px}
 
@@ -41,7 +43,6 @@
   .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
   .grade .fig{aspect-ratio:1;background:var(--card);border-radius:12px;display:flex;align-items:center;justify-content:center;position:relative}
   .grade .fig img{width:88%;height:88%;object-fit:contain}
-  .grade .fig .ic{position:absolute;top:4px;left:6px;font-size:12px;background:var(--claro);color:#fff;border-radius:6px;padding:1px 5px}
   .grade .add{border:2px dashed #b9c3c9;background:transparent;color:var(--sub);font-size:34px}
   .dica{color:var(--sub);font-size:14px;margin:4px 2px 12px}
 
@@ -66,9 +67,14 @@
   .cores span.on{outline:3px solid var(--verde2);outline-offset:2px}
   input[type=range]{padding:0;border:0;flex:1}
   .aviso{font-size:13px;color:var(--sub)}
+  .sep{height:1px;background:var(--borda);margin:2px 0}
   .prev{display:flex;align-items:center;gap:10px;max-width:460px;margin:0 auto;width:100%}
   .prev canvas{width:72px;height:72px;border-radius:10px;background:#dfe5e8}
   .prev .emoji{width:70px;text-align:center;font-size:22px;padding:6px}
+  .soFoto,.soVideo{display:none}
+  body.modoFoto .soFoto{display:flex}
+  body.modoVideo .soVideo{display:flex}
+  body.modoFoto button.soFoto,body.modoVideo button.soVideo{display:block}
 
   /* Dialog / sheet */
   .veu{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:50}
@@ -79,8 +85,14 @@
   .folha .acoes{display:flex;gap:8px;margin-top:6px}
   .folha .acoes button{flex:1}
   .folha .lista button{width:100%;text-align:left;background:#f3f5f6;color:var(--txt);margin-bottom:6px}
-  #carregando{position:fixed;inset:0;background:rgba(255,255,255,.7);display:none;align-items:center;justify-content:center;z-index:60;font-weight:600}
+  .tipos{display:flex;gap:8px}
+  .tipos button{flex:1;background:#f3f5f6;color:var(--txt);border:2px solid transparent;text-align:left;font-weight:500}
+  .tipos button b{display:block;font-size:16px}
+  .tipos button small{color:var(--sub);font-size:12px}
+  .tipos button.on{border-color:var(--verde2);background:#e8f6f1}
+  #carregando{position:fixed;inset:0;background:rgba(255,255,255,.8);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:60;font-weight:600;text-align:center;padding:24px}
   #carregando.on{display:flex}
+  #carregando small{font-weight:400;color:var(--sub)}
   input[type=file]{display:none}
 </style>
 </head>
@@ -111,26 +123,43 @@
 <section id="telaEditor" class="tela">
   <header>
     <button id="btVoltarEditor" aria-label="Voltar">←</button>
-    <h1>Nova figurinha</h1>
-    <button id="btTrocarFoto" aria-label="Trocar foto" title="Trocar foto">🖼️</button>
+    <h1 id="tituloEditor">Nova figurinha</h1>
+    <button id="btTrocarFoto" aria-label="Trocar arquivo" title="Trocar arquivo">🖼️</button>
   </header>
   <div class="conteudo">
     <div class="palco" id="palco"><canvas id="cv" width="512" height="512"></canvas></div>
 
     <div class="abas">
       <button data-aba="recorte" class="on">✂️ Recorte</button>
+      <button data-aba="trecho" class="soVideo">🎬 Trecho</button>
       <button data-aba="texto">🔤 Texto</button>
       <button data-aba="estilo">✨ Estilo</button>
     </div>
 
+    <!-- Recorte -->
     <div class="painel on" id="pRecorte">
+      <div class="soFoto" style="flex-direction:column;gap:8px">
+        <button class="destaque" id="btAuto">✨ Remover fundo automaticamente</button>
+        <div class="linha"><label>Ferramenta</label>
+          <div class="chips" id="ferramentas">
+            <button data-f="mover" class="on">✋ Mover</button>
+            <button data-f="apagar">🧽 Borracha</button>
+            <button data-f="restaurar">🖌️ Restaurar</button>
+          </div>
+        </div>
+        <div class="linha" id="linhaPincel" style="display:none">
+          <label>Pincel</label><input type="range" id="tamPincel" min="6" max="80" value="28">
+          <button class="sec" id="btDesfazer">↶ Desfazer</button>
+        </div>
+        <div class="sep"></div>
+      </div>
       <div class="chips" id="formas">
         <button data-forma="nenhum" class="on">Inteira</button>
         <button data-forma="arred">Arredondada</button>
         <button data-forma="circulo">Círculo</button>
         <button data-forma="laco">Laço (à mão)</button>
       </div>
-      <div class="aviso" id="avisoForma">Arraste com 1 dedo para mover a foto. Use 2 dedos para dar zoom e girar.</div>
+      <div class="aviso" id="avisoForma"></div>
       <div class="linha" id="linhaLaco" style="display:none">
         <button class="sec" id="btRefazerLaco">↺ Refazer laço</button>
       </div>
@@ -141,12 +170,20 @@
       </div>
     </div>
 
+    <!-- Trecho (vídeo) -->
+    <div class="painel" id="pTrecho">
+      <div class="linha"><label>Início</label><input type="range" id="vIni" min="0" max="1" step="0.05" value="0"><span id="vIniTxt" class="aviso" style="min-width:44px">0,0 s</span></div>
+      <div class="linha"><label>Duração</label><input type="range" id="vDur" min="1" max="6" step="0.5" value="3"><span id="vDurTxt" class="aviso" style="min-width:44px">3,0 s</span></div>
+      <div class="aviso">O WhatsApp limita figurinha animada a 500 KB. Trechos curtos (2 a 4 s) ficam mais nítidos; o app reduz quadros e qualidade sozinho se precisar.</div>
+    </div>
+
+    <!-- Texto -->
     <div class="painel" id="pTexto">
       <div class="linha">
         <input id="txtEntrada" placeholder="Digite o texto…" autocomplete="off">
         <button id="btAddTexto">+ Texto</button>
       </div>
-      <div class="aviso" id="avisoTexto">Toque num texto para selecioná-lo e arraste para mover. Para aumentar ou diminuir, use 2 dedos começando em cima do texto.</div>
+      <div class="aviso">Toque num texto para selecioná-lo e arraste para mover. Para aumentar ou diminuir, use 2 dedos começando em cima do texto.</div>
       <div id="opcoesTexto" style="display:none;flex-direction:column;gap:10px">
         <div class="linha"><label>Tamanho</label><input type="range" id="txtTamanho" min="20" max="160" value="64"></div>
         <div class="linha"><label>Cor</label><div class="cores" id="txtCores"></div></div>
@@ -170,6 +207,7 @@
       </div>
     </div>
 
+    <!-- Estilo -->
     <div class="painel" id="pEstilo">
       <div class="linha"><label>Borda</label>
         <div class="chips" id="bordas">
@@ -185,7 +223,7 @@
           <button data-sombra="1">Leve</button>
         </div>
       </div>
-      <div class="aviso">A figurinha é ajustada automaticamente para 512×512, WebP, até 100 KB, como o WhatsApp exige.</div>
+      <div class="aviso">A figurinha é ajustada automaticamente ao formato que o WhatsApp exige (512×512, WebP).</div>
     </div>
 
     <div class="prev">
@@ -201,12 +239,12 @@
 
 <input type="file" id="arquivo" accept="image/*">
 <div class="veu" id="veu"><div class="folha" id="folha"></div></div>
-<div id="carregando">Processando…</div>
+<div id="carregando"><span id="carregandoTxt">Processando…</span><small id="carregandoSub"></small></div>
 
 <script>
 "use strict";
 /* ============================================================
-   Ponte com o Android (window.Android). Fora do app, use um mock.
+   Ponte com o Android (window.Android)
    ============================================================ */
 const A = {
   call(fn, ...args){
@@ -215,15 +253,20 @@ const A = {
     if(!r.ok) throw new Error(r.error || "Erro");
     return r.data;
   },
-  toast(m){ if(window.Android && Android.toast) Android.toast(m); else console.log(m); }
+  toast(m){ if(window.Android && Android.toast) Android.toast(m); else console.log("TOAST", m); }
 };
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const carregando = on => $("#carregando").classList.toggle("on", on);
+const pausa = (ms = 0) => new Promise(r => setTimeout(r, ms));
+const fmtS = v => (+v).toFixed(1).replace(".", ",") + " s";
+function carregando(on, txt = "Processando…", sub = ""){
+  $("#carregando").classList.toggle("on", on);
+  $("#carregandoTxt").textContent = txt; $("#carregandoSub").textContent = sub;
+}
 
 /* ======================= Navegação ======================= */
-let telaAtual = "Home", pacoteAtual = null;
+let telaAtual = "Home", pacoteAtual = null, pacoteAnimado = false;
 function mostrar(t){
   $$(".tela").forEach(e => e.classList.remove("ativa"));
   $("#tela" + t).classList.add("ativa");
@@ -231,7 +274,7 @@ function mostrar(t){
 }
 window.goBack = function(){
   if($("#veu").classList.contains("on")){ fecharFolha(null); return true; }
-  if(telaAtual === "Editor"){ abrirPacote(pacoteAtual); return true; }
+  if(telaAtual === "Editor"){ sairEditor(); abrirPacote(pacoteAtual); return true; }
   if(telaAtual === "Pacote"){ abrirHome(); return true; }
   return false;
 };
@@ -239,6 +282,7 @@ window.goBack = function(){
 /* ======================= Folhas (diálogos) ======================= */
 let resolverFolha = null;
 function folha(html, ligar){
+  if(resolverFolha){ const r = resolverFolha; resolverFolha = null; r(null); }
   $("#folha").innerHTML = html;
   $("#veu").classList.add("on");
   return new Promise(res => { resolverFolha = res; if(ligar) ligar($("#folha")); });
@@ -285,18 +329,42 @@ function abrirHome(){
   }
   el.innerHTML = pacs.map(p => `
     <div class="pacote" data-id="${esc(p.id)}">
-      ${p.tray ? `<img src="${p.tray}" alt="">` : `<div class="sem">🙂</div>`}
-      <div class="info"><b>${esc(p.name)}</b><small>${p.count}/30 figurinhas · ${esc(p.publisher)}</small></div>
+      ${p.tray ? `<img src="${p.tray}" alt="">` : `<div class="sem">${p.animated ? "🎬" : "🙂"}</div>`}
+      <div class="info"><b>${esc(p.name)}${p.animated ? '<span class="tag">ANIMADO</span>' : ""}</b>
+        <small>${p.count}/30 figurinhas · ${esc(p.publisher)}</small></div>
       <span style="color:var(--sub)">›</span>
     </div>`).join("");
   el.querySelectorAll(".pacote").forEach(d => d.onclick = () => abrirPacote(d.dataset.id));
 }
-async function novoPacote(){
-  const r = await perguntar("Novo pacote", [{label:"Nome do pacote", valor:""}, {label:"Autor", valor: localStorage.autor || "Davi"}], "Criar");
-  if(!r) return null;
-  localStorage.autor = r[1] || "Davi";
-  try { return A.call("createPack", r[0] || "Meu pacote", r[1] || "Davi"); }
-  catch(e){ A.toast(e.message); return null; }
+
+/** tipoFixo: undefined = usuário escolhe; true/false = já definido (ex.: veio de "Compartilhar"). */
+function novoPacote(tipoFixo){
+  let animado = tipoFixo === true;
+  const escolha = tipoFixo === undefined ? `
+    <label class="aviso">Tipo (o WhatsApp não mistura os dois no mesmo pacote)</label>
+    <div class="tipos">
+      <button data-t="0" class="on"><b>🖼️ Fotos</b><small>Figurinhas paradas</small></button>
+      <button data-t="1"><b>🎬 Vídeos</b><small>Figurinhas animadas</small></button>
+    </div>` : "";
+  return folha(`<h2>Novo pacote${tipoFixo === true ? " animado" : ""}</h2>
+    <label class="aviso">Nome do pacote</label><input id="npNome" maxlength="128">
+    <label class="aviso">Autor</label><input id="npAutor" maxlength="128" value="${esc(localStorage.autor || "Davi")}">
+    ${escolha}
+    <div class="acoes"><button class="sec" data-a="x">Cancelar</button><button data-a="ok">Criar</button></div>`,
+  f => {
+    setTimeout(() => $("#npNome").focus(), 50);
+    f.querySelectorAll(".tipos button").forEach(b => b.onclick = () => {
+      f.querySelectorAll(".tipos button").forEach(x => x.classList.remove("on")); b.classList.add("on"); animado = b.dataset.t === "1";
+    });
+    f.querySelector('[data-a="x"]').onclick = () => fecharFolha(null);
+    f.querySelector('[data-a="ok"]').onclick = () => {
+      const nome = $("#npNome").value.trim() || (animado ? "Animadas" : "Meu pacote");
+      const autor = $("#npAutor").value.trim() || "Davi";
+      localStorage.autor = autor;
+      try { fecharFolha(A.call("createPack", nome, autor, animado ? "1" : "0")); }
+      catch(e){ A.toast(e.message); fecharFolha(null); }
+    };
+  });
 }
 $("#btNovoPacote").onclick = async () => { const id = await novoPacote(); if(id) abrirPacote(id); };
 
@@ -305,18 +373,20 @@ let pacoteDados = null;
 function abrirPacote(id){
   pacoteAtual = id;
   try { pacoteDados = A.call("getPack", id); } catch(e){ A.toast(e.message); abrirHome(); return; }
+  pacoteAnimado = !!pacoteDados.animated;
   mostrar("Pacote");
-  $("#nomePacote").textContent = pacoteDados.name;
+  $("#nomePacote").textContent = pacoteDados.name + (pacoteAnimado ? " 🎬" : "");
   const st = pacoteDados.stickers || [], n = st.length;
-  $("#dicaPacote").textContent = n < 3
+  $("#dicaPacote").textContent = (n < 3
     ? `${n}/30 · Faltam ${3-n} para poder enviar ao WhatsApp (mínimo 3).`
-    : `${n}/30 · Toque numa figurinha para opções. A primeira (ou a que você escolher) vira o ícone.`;
+    : `${n}/30 · Toque numa figurinha para opções. A primeira (ou a que você escolher) vira o ícone.`)
+    + (pacoteAnimado ? " Pacote animado: toque em + para escolher um vídeo." : "");
   $("#btWhats").disabled = n < 3;
   const g = $("#gradePacote");
-  g.innerHTML = st.map((s,i) => `<div class="fig" data-f="${esc(s.file)}">${i===0?'':''}<img src="${s.src}" alt=""></div>`).join("")
+  g.innerHTML = st.map(s => `<div class="fig" data-f="${esc(s.file)}"><img src="${s.src}" alt=""></div>`).join("")
     + (n < 30 ? `<button class="fig add" id="btNovaFig">+</button>` : "");
   g.querySelectorAll(".fig[data-f]").forEach(d => d.onclick = () => menuFigurinha(d.dataset.f));
-  const b = $("#btNovaFig"); if(b) b.onclick = () => escolherFoto();
+  const b = $("#btNovaFig"); if(b) b.onclick = () => escolherArquivo();
 }
 async function menuFigurinha(file){
   const i = await opcoes("Figurinha", ["Usar como ícone do pacote", "Excluir figurinha", "Cancelar"]);
@@ -337,16 +407,27 @@ $("#btMenuPacote").onclick = async () => {
   }
 };
 
-/* ======================= Escolha de foto ======================= */
-function escolherFoto(){ $("#arquivo").value = ""; $("#arquivo").click(); }
+/* ======================= Escolha de arquivo ======================= */
+function escolherArquivo(){
+  const inp = $("#arquivo");
+  inp.accept = pacoteAnimado ? "video/*" : "image/*";
+  inp.value = "";
+  inp.click();
+}
 $("#arquivo").addEventListener("change", e => {
   const f = e.target.files && e.target.files[0];
   if(!f) return;
   const url = URL.createObjectURL(f);
-  carregarImagem(url).then(() => URL.revokeObjectURL(url));
+  if(pacoteAnimado || (f.type || "").startsWith("video/")){
+    if(!pacoteAnimado){ A.toast("Este pacote é de fotos. Crie um pacote animado para vídeos."); URL.revokeObjectURL(url); return; }
+    carregarVideo(url);
+  } else {
+    carregarImagem(url).then(() => URL.revokeObjectURL(url));
+  }
 });
+
 function carregarImagem(src){
-  carregando(true);
+  carregando(true, "Abrindo foto…");
   return new Promise(res => {
     const im = new Image();
     im.onload = () => {
@@ -356,85 +437,190 @@ function carregarImagem(src){
       c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
       c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
       carregando(false);
-      abrirEditor(c);
+      abrirEditor("foto", c);
       res();
     };
     im.onerror = () => { carregando(false); A.toast("Não consegui abrir essa imagem (formato não suportado?)"); res(); };
     im.src = src;
   });
 }
-window.onSharedImage = async function(){
-  const src = window.Android ? Android.takeSharedImage() : "";
-  if(!src) return;
-  let pacs = []; try { pacs = A.call("listPacks").filter(p => p.count < 30); } catch(e){}
-  const i = await opcoes("Adicionar em qual pacote?", [...pacs.map(p => `${p.name} (${p.count}/30)`), "+ Novo pacote"]);
-  if(i === null || i === undefined) return;
-  let id = i < pacs.length ? pacs[i].id : await novoPacote();
-  if(!id) return;
-  pacoteAtual = id;
-  carregarImagem(src);
+
+function carregarVideo(url){
+  carregando(true, "Abrindo vídeo…");
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.loop = false;
+  v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+  let feito = false;
+  const erro = () => { if(feito) return; feito = true; carregando(false); URL.revokeObjectURL(url);
+    A.toast("Não consegui abrir esse vídeo (formato não suportado?)"); };
+  v.onerror = erro;
+  v.addEventListener("loadeddata", () => {
+    if(feito) return; feito = true;
+    carregando(false);
+    if(!v.videoWidth){ erro(); return; }
+    v._url = url;
+    abrirEditor("video", v);
+  });
+  setTimeout(() => { if(!feito) erro(); }, 15000);
+  v.src = url;
+  v.load();
+}
+
+/* Recebido via "Compartilhar" */
+window.onShared = async function(){
+  if(!window.Android) return;
+  const kind = Android.sharedKind();
+  if(!kind) return;
+  const animado = kind === "video";
+  let pacs = [];
+  try { pacs = A.call("listPacks").filter(p => p.count < 30 && !!p.animated === animado); } catch(e){}
+  const i = await opcoes(animado ? "Adicionar vídeo em qual pacote animado?" : "Adicionar em qual pacote?",
+    [...pacs.map(p => `${p.name} (${p.count}/30)`), animado ? "+ Novo pacote animado" : "+ Novo pacote"]);
+  if(i === null || i === undefined){ Android.clearShared(); return; }
+  const id = i < pacs.length ? pacs[i].id : await novoPacote(animado);
+  if(!id){ Android.clearShared(); return; }
+  pacoteAtual = id; pacoteAnimado = animado;
+  if(animado){
+    try {
+      const url = await lerVideoCompartilhado();
+      Android.clearShared();
+      carregarVideo(url);
+    } catch(e){ carregando(false); Android.clearShared(); A.toast("Não consegui ler o vídeo"); }
+  } else {
+    const src = Android.takeSharedImage();
+    if(src) carregarImagem(src);
+  }
 };
+async function lerVideoCompartilhado(){
+  const tam = Android.sharedVideoSize(), mime = Android.sharedVideoMime() || "video/mp4";
+  if(!tam) throw new Error("vazio");
+  const CH = 2 * 1024 * 1024, partes = [];
+  for(let off = 0; off < tam; off += CH){
+    carregando(true, "Lendo vídeo…", Math.round(off / tam * 100) + "%");
+    await pausa();
+    const b64 = Android.readSharedVideo(off, CH);
+    if(!b64) throw new Error("falha");
+    const bin = atob(b64), u = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    partes.push(u);
+  }
+  carregando(false);
+  return URL.createObjectURL(new Blob(partes, { type: mime }));
+}
 
 /* ======================= EDITOR ======================= */
 const cv = $("#cv"), ctx = cv.getContext("2d");
 const S = 512;
 const CORES = ["#ffffff","#000000","#ffeb3b","#ff5252","#40c4ff","#69f0ae","#e040fb","#ff9800"];
-let ed = null;  // estado do editor
+let ed = null;   // estado do editor
+let rafId = 0;
 
-function estadoInicial(img){
-  const k = Math.max(S / img.width, S / img.height); // cobre o quadro
-  return {
-    img, x:S/2, y:S/2, esc:k, rot:0, espelho:false,
+function dims(){ return ed.tipo === "video" ? [ed.src.videoWidth, ed.src.videoHeight] : [ed.src.width, ed.src.height]; }
+function fonteImg(){ return ed.comp || ed.src; }   // foto com máscara aplicada (se houver)
+
+function abrirEditor(tipo, src){
+  sairEditor();
+  ed = {
+    tipo, src, x:S/2, y:S/2, esc:1, rot:0, espelho:false,
     forma:"nenhum", laco:[], desenhando:false,
     textos:[], sel:-1,
-    borda:8, bordaCor:"#ffffff", sombra:0
+    borda:8, bordaCor:"#ffffff", sombra:0,
+    mask:null, comp:null, hist:[], ferramenta:"mover", pincel:28,
+    ini:0, dur:3
   };
-}
-function abrirEditor(img){
-  ed = estadoInicial(img);
+  const [w, h] = dims();
+  ed.esc = Math.max(S / w, S / h);
+  document.body.classList.toggle("modoFoto", tipo === "foto");
+  document.body.classList.toggle("modoVideo", tipo === "video");
+  $("#tituloEditor").textContent = tipo === "video" ? "Nova figurinha animada" : "Nova figurinha";
   mostrar("Editor");
   selAba("recorte");
+  setFerramenta("mover");
   setForma("nenhum");
   $$("#bordas button").forEach(b => b.classList.toggle("on", b.dataset.borda === "8"));
   $$("#sombras button").forEach(b => b.classList.toggle("on", b.dataset.sombra === "0"));
   pintarCores("#bordaCores", ed.bordaCor, c => { ed.bordaCor = c; desenhar(); });
   $("#emoji").value = "😀";
   atualizarPainelTexto();
+  if(tipo === "video") iniciarVideo();
   desenhar();
 }
-$("#btVoltarEditor").onclick = () => abrirPacote(pacoteAtual);
-$("#btTrocarFoto").onclick = () => escolherFoto();
+function sairEditor(){
+  cancelAnimationFrame(rafId); rafId = 0;
+  if(ed && ed.tipo === "video"){
+    try { ed.src.pause(); } catch(e){}
+    if(ed.src._url) URL.revokeObjectURL(ed.src._url);
+    ed.src.removeAttribute("src"); try { ed.src.load(); } catch(e){}
+  }
+  ed = null;
+}
+$("#btVoltarEditor").onclick = () => { sairEditor(); abrirPacote(pacoteAtual); };
+$("#btTrocarFoto").onclick = () => escolherArquivo();
+
+/* ---------- vídeo: trecho e reprodução ---------- */
+function iniciarVideo(){
+  const v = ed.src, d = v.duration || 1;
+  ed.dur = Math.min(3, Math.max(0.5, Math.floor(d * 2) / 2 || d));
+  $("#vDur").max = Math.max(1, Math.min(6, d)).toString();
+  $("#vDur").min = Math.min(1, d).toString();
+  $("#vDur").value = ed.dur;
+  $("#vIni").max = Math.max(0, d - ed.dur).toFixed(2);
+  $("#vIni").value = 0;
+  ed.ini = 0;
+  atualizarTrechoTxt();
+  v.currentTime = 0;
+  v.play().catch(() => {});
+  const loop = () => {
+    if(!ed || ed.tipo !== "video") return;
+    if(!ed.exportando){
+      if(v.currentTime < ed.ini - 0.05 || v.currentTime >= ed.ini + ed.dur || v.ended){
+        v.currentTime = ed.ini; if(v.paused) v.play().catch(() => {});
+      }
+      desenhar();
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+}
+function atualizarTrechoTxt(){ $("#vIniTxt").textContent = fmtS(ed.ini); $("#vDurTxt").textContent = fmtS(ed.dur); }
+$("#vIni").addEventListener("input", e => { ed.ini = +e.target.value; ed.src.currentTime = ed.ini; atualizarTrechoTxt(); });
+$("#vDur").addEventListener("input", e => {
+  const d = ed.src.duration || 1;
+  ed.dur = +e.target.value;
+  $("#vIni").max = Math.max(0, d - ed.dur).toFixed(2);
+  if(ed.ini > d - ed.dur){ ed.ini = Math.max(0, d - ed.dur); $("#vIni").value = ed.ini; }
+  atualizarTrechoTxt();
+});
 
 /* ---------- abas ---------- */
 function selAba(a){
   $$(".abas button").forEach(b => b.classList.toggle("on", b.dataset.aba === a));
-  $("#pRecorte").classList.toggle("on", a === "recorte");
-  $("#pTexto").classList.toggle("on", a === "texto");
-  $("#pEstilo").classList.toggle("on", a === "estilo");
+  ["recorte","trecho","texto","estilo"].forEach(n => $("#p" + n[0].toUpperCase() + n.slice(1)).classList.toggle("on", a === n));
 }
 $$(".abas button").forEach(b => b.onclick = () => selAba(b.dataset.aba));
 
-/* ---------- recorte ---------- */
+/* ---------- recorte: formas ---------- */
+function textoAvisoForma(){
+  if(ed.forma === "laco" && ed.desenhando) return "Contorne com o dedo a parte que quer manter. Depois, use 2 dedos para ajustar dentro do recorte.";
+  if(ed.forma === "laco") return "Recorte feito! Use 2 dedos para ajustar dentro dele, ou “Refazer laço”.";
+  if(ed.ferramenta !== "mover") return "Passe o dedo para " + (ed.ferramenta === "apagar" ? "apagar" : "trazer de volta") + " partes da foto. Com 2 dedos você ainda move e dá zoom.";
+  return "Arraste com 1 dedo para mover. Use 2 dedos para dar zoom e girar.";
+}
 function setForma(f){
   ed.forma = f;
   $$("#formas button").forEach(b => b.classList.toggle("on", b.dataset.forma === f));
   $("#linhaLaco").style.display = f === "laco" ? "flex" : "none";
-  if(f === "laco"){
-    ed.laco = []; ed.desenhando = true;
-    $("#avisoForma").textContent = "Contorne com o dedo a parte que quer manter. Depois, use 2 dedos para ajustar a foto dentro do recorte.";
-  } else {
-    ed.desenhando = false;
-    $("#avisoForma").textContent = "Arraste com 1 dedo para mover a foto. Use 2 dedos para dar zoom e girar.";
-  }
+  ed.laco = []; ed.desenhando = f === "laco";
+  if(f === "laco") setFerramenta("mover");
+  $("#avisoForma").textContent = textoAvisoForma();
   desenhar();
 }
 $$("#formas button").forEach(b => b.onclick = () => setForma(b.dataset.forma));
-$("#btRefazerLaco").onclick = () => { ed.laco = []; ed.desenhando = true; desenhar(); };
+$("#btRefazerLaco").onclick = () => { ed.laco = []; ed.desenhando = true; $("#avisoForma").textContent = textoAvisoForma(); desenhar(); };
 $("#btCentralizar").onclick = () => {
-  const k = Math.max(S / ed.img.width, S / ed.img.height);
-  const r = ((ed.rot % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
-  const deitada = Math.abs(Math.sin(r)) > 0.7;
-  ed.esc = deitada ? Math.max(S / ed.img.height, S / ed.img.width) : k;
+  const [w, h] = dims();
+  const deitada = Math.abs(Math.sin(ed.rot)) > 0.7;
+  ed.esc = deitada ? Math.max(S / h, S / w) : Math.max(S / w, S / h);
   ed.x = S/2; ed.y = S/2; desenhar();
 };
 $("#btGirar").onclick = () => { ed.rot += Math.PI/2; desenhar(); };
@@ -453,6 +639,96 @@ function caminhoForma(c){
     c.closePath();
   } else c.rect(0, 0, S, S);
 }
+
+/* ---------- recorte: máscara (auto + borracha/restaurar) ---------- */
+function novaMascaraCheia(){
+  const [w, h] = dims();
+  const m = document.createElement("canvas"); m.width = w; m.height = h;
+  const c = m.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
+  return m;
+}
+function clonar(cnv){
+  if(!cnv) return null;
+  const c = document.createElement("canvas"); c.width = cnv.width; c.height = cnv.height;
+  c.getContext("2d").drawImage(cnv, 0, 0); return c;
+}
+function salvarHist(){ ed.hist.push(clonar(ed.mask)); if(ed.hist.length > 8) ed.hist.shift(); }
+function recompor(){
+  if(!ed.mask){ ed.comp = null; return; }
+  const [w, h] = dims();
+  if(!ed.comp || ed.comp.width !== w || ed.comp.height !== h){ ed.comp = document.createElement("canvas"); ed.comp.width = w; ed.comp.height = h; }
+  const c = ed.comp.getContext("2d");
+  c.globalCompositeOperation = "source-over";
+  c.clearRect(0, 0, w, h);
+  c.drawImage(ed.src, 0, 0);
+  c.globalCompositeOperation = "destination-in";
+  c.drawImage(ed.mask, 0, 0);
+  c.globalCompositeOperation = "source-over";
+}
+$("#btDesfazer").onclick = () => {
+  if(!ed.hist.length){ A.toast("Nada para desfazer"); return; }
+  ed.mask = ed.hist.pop(); recompor(); desenhar();
+};
+function setFerramenta(f){
+  ed.ferramenta = f;
+  $$("#ferramentas button").forEach(b => b.classList.toggle("on", b.dataset.f === f));
+  $("#linhaPincel").style.display = (f !== "mover" || (ed.hist && ed.hist.length)) && ed.tipo === "foto" ? "flex" : "none";
+  if(f !== "mover" && ed.forma === "laco" && ed.desenhando){ ed.desenhando = false; ed.laco = []; setFormaSilenciosa("nenhum"); }
+  $("#avisoForma").textContent = textoAvisoForma();
+  desenhar();
+}
+function setFormaSilenciosa(f){ ed.forma = f; $$("#formas button").forEach(b => b.classList.toggle("on", b.dataset.forma === f)); $("#linhaLaco").style.display = "none"; }
+$$("#ferramentas button").forEach(b => b.onclick = () => setFerramenta(b.dataset.f));
+$("#tamPincel").addEventListener("input", e => { ed.pincel = +e.target.value; });
+
+// ponto do palco (0..512) -> coordenada na imagem original
+function paraImagem(p){
+  const [w, h] = dims();
+  let x = p[0] - ed.x, y = p[1] - ed.y;
+  const c = Math.cos(-ed.rot), s = Math.sin(-ed.rot);
+  let rx = x * c - y * s, ry = x * s + y * c;
+  rx /= ed.espelho ? -ed.esc : ed.esc; ry /= ed.esc;
+  return [rx + w/2, ry + h/2];
+}
+function pincelar(a, b){
+  if(!ed.mask) ed.mask = novaMascaraCheia();
+  const c = ed.mask.getContext("2d");
+  const p1 = paraImagem(a), p2 = paraImagem(b);
+  c.save();
+  c.globalCompositeOperation = ed.ferramenta === "apagar" ? "destination-out" : "source-over";
+  c.strokeStyle = "#000"; c.fillStyle = "#000"; c.lineCap = "round"; c.lineJoin = "round";
+  c.lineWidth = ed.pincel * 2 / ed.esc;
+  c.beginPath(); c.moveTo(p1[0], p1[1]); c.lineTo(p2[0] + 0.01, p2[1]); c.stroke();
+  c.restore();
+  recompor();
+}
+
+/* ---------- recorte automático (ML Kit no Android) ---------- */
+$("#btAuto").onclick = () => {
+  if(!window.Android || !Android.removeBackground){ A.toast("Recorte automático só funciona no app"); return; }
+  carregando(true, "Removendo o fundo…", "Na primeira vez o Android pode precisar baixar o recorte automático");
+  const dataUrl = ed.src.toDataURL("image/jpeg", 0.92);
+  setTimeout(() => Android.removeBackground(dataUrl), 30);
+};
+window.onMaskReady = function(ok, msg){
+  if(!ed || ed.tipo !== "foto"){ carregando(false); return; }
+  if(!ok){ carregando(false); A.toast(msg || "Não consegui recortar"); return; }
+  const src = Android.takeMask();
+  const im = new Image();
+  im.onload = () => {
+    salvarHist();
+    const [w, h] = dims();
+    const m = document.createElement("canvas"); m.width = w; m.height = h;
+    m.getContext("2d").drawImage(im, 0, 0, w, h);
+    ed.mask = m; recompor();
+    carregando(false);
+    $("#linhaPincel").style.display = "flex";
+    A.toast("Fundo removido! Use Borracha/Restaurar para ajustar.");
+    desenhar();
+  };
+  im.onerror = () => { carregando(false); A.toast("Falha ao ler o recorte"); };
+  im.src = src;
+};
 
 /* ---------- texto ---------- */
 function pintarCores(sel, atual, cb){
@@ -476,7 +752,6 @@ function atualizarPainelTexto(){
   const t = textoSel();
   $("#opcoesTexto").style.display = t ? "flex" : "none";
   $("#txtEntrada").value = t ? t.texto : "";
-  $("#btAddTexto").textContent = "+ Texto";
   if(!t) return;
   $("#txtTamanho").value = t.tam;
   $("#txtFonte").value = t.fonte;
@@ -513,17 +788,28 @@ $$("#sombras button").forEach(b => b.onclick = () => {
 });
 
 /* ---------- renderização ---------- */
-// Desenha foto recortada + textos num canvas 512 (sem borda)
-function renderConteudo(c, comLacoIncompleto){
-  c.clearRect(0, 0, S, S);
+function desenharFonte(c, img, alpha){
+  const [w, h] = dims();
   c.save();
+  if(alpha !== undefined) c.globalAlpha = alpha;
   c.translate(ed.x, ed.y); c.rotate(ed.rot); c.scale(ed.espelho ? -ed.esc : ed.esc, ed.esc);
-  c.drawImage(ed.img, -ed.img.width/2, -ed.img.height/2);
+  c.drawImage(img, -w/2, -h/2, w, h);
   c.restore();
-  const recortar = ed.forma !== "nenhum" && !(ed.forma === "laco" && (ed.laco.length < 3 || (ed.desenhando && comLacoIncompleto)));
+}
+// Foto/quadro recortado + textos num canvas 512 (sem borda)
+function renderConteudo(c, edicao){
+  c.clearRect(0, 0, S, S);
+  if(edicao && ed.mask && ed.ferramenta !== "mover") desenharFonte(c, ed.src, 0.22); // mostra o que foi apagado
+  // camada da foto (separada, para o recorte de forma não afetar o fantasma)
+  const camada = renderConteudo._c || (renderConteudo._c = Object.assign(document.createElement("canvas"), { width:S, height:S }));
+  const lc = camada.getContext("2d");
+  lc.clearRect(0, 0, S, S);
+  desenharFonte(lc, fonteImg());
+  const recortar = ed.forma !== "nenhum" && !(ed.forma === "laco" && (ed.laco.length < 3 || (ed.desenhando && edicao)));
   if(recortar){
-    c.save(); c.globalCompositeOperation = "destination-in"; caminhoForma(c); c.fillStyle = "#000"; c.fill(); c.restore();
+    lc.save(); lc.globalCompositeOperation = "destination-in"; caminhoForma(lc); lc.fillStyle = "#000"; lc.fill(); lc.restore();
   }
+  c.drawImage(camada, 0, 0);
   for(const t of ed.textos){
     c.save();
     c.font = fonteCss(t); c.textAlign = "center"; c.textBaseline = "middle";
@@ -537,32 +823,38 @@ function renderConteudo(c, comLacoIncompleto){
   }
 }
 
-// Gera a figurinha final 512x512: ajusta ao conteúdo, aplica borda e sombra.
-function renderFinal(){
-  const base = document.createElement("canvas"); base.width = base.height = S;
-  const bc = base.getContext("2d");
-  renderConteudo(bc, false);
-
-  // caixa do conteúdo visível
-  const d = bc.getImageData(0, 0, S, S).data;
+function caixaVisivel(cnv){
+  const d = cnv.getContext("2d").getImageData(0, 0, S, S).data;
   let x0 = S, y0 = S, x1 = -1, y1 = -1;
-  for(let y = 0; y < S; y++) for(let x = 0; x < S; x++){
-    if(d[(y*S + x)*4 + 3] > 8){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+  for(let y = 0; y < S; y++){
+    const o = y * S * 4;
+    for(let x = 0; x < S; x++){
+      if(d[o + x*4 + 3] > 8){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+    }
   }
+  return x1 < 0 ? null : { x:x0, y:y0, w:x1 - x0 + 1, h:y1 - y0 + 1 };
+}
+
+/** Gera a figurinha final 512x512: enquadra no conteúdo, aplica borda e sombra.
+    caixaFixa: no vídeo, usa o mesmo enquadramento em todos os quadros (sem tremer). */
+function renderFinal(caixaFixa){
+  const base = document.createElement("canvas"); base.width = base.height = S;
+  renderConteudo(base.getContext("2d"), false);
   const out = document.createElement("canvas"); out.width = out.height = S;
-  if(x1 < 0) return out; // vazio
+  const cx = caixaFixa || caixaVisivel(base);
+  if(!cx) return { cv: out, caixa: null };
 
   const pad = ed.borda + (ed.sombra ? 10 : 4);
-  const w = x1 - x0 + 1, h = y1 - y0 + 1;
-  const k = Math.min((S - 2*pad) / w, (S - 2*pad) / h);
-  const dw = w * k, dh = h * k, dx = (S - dw)/2, dy = (S - dh)/2;
+  const k = Math.min((S - 2*pad) / cx.w, (S - 2*pad) / cx.h);
+  const dw = cx.w * k, dh = cx.h * k, dx = (S - dw)/2, dy = (S - dh)/2;
 
   const fit = document.createElement("canvas"); fit.width = fit.height = S;
   const fc = fit.getContext("2d");
   fc.imageSmoothingQuality = "high";
-  fc.drawImage(base, x0, y0, w, h, dx, dy, dw, dh);
+  fc.drawImage(base, cx.x, cx.y, cx.w, cx.h, dx, dy, dw, dh);
 
   const oc = out.getContext("2d");
+  const sombra = () => { oc.shadowColor = "rgba(0,0,0,.35)"; oc.shadowBlur = 8; oc.shadowOffsetY = 3; };
   if(ed.borda > 0){
     const sil = document.createElement("canvas"); sil.width = sil.height = S;
     const sc = sil.getContext("2d");
@@ -576,21 +868,29 @@ function renderFinal(){
       cc.drawImage(sil, Math.cos(a) * r, Math.sin(a) * r);
     }
     cc.drawImage(sil, 0, 0);
-    if(ed.sombra){ oc.save(); oc.shadowColor = "rgba(0,0,0,.35)"; oc.shadowBlur = 8; oc.shadowOffsetY = 3; }
-    oc.drawImage(contorno, 0, 0);
-    if(ed.sombra) oc.restore();
+    oc.save(); if(ed.sombra) sombra(); oc.drawImage(contorno, 0, 0); oc.restore();
   } else if(ed.sombra){
-    oc.save(); oc.shadowColor = "rgba(0,0,0,.35)"; oc.shadowBlur = 8; oc.shadowOffsetY = 3; oc.drawImage(fit, 0, 0); oc.restore();
+    oc.save(); sombra(); oc.drawImage(fit, 0, 0); oc.restore();
   }
   oc.drawImage(fit, 0, 0);
-  return out;
+  return { cv: out, caixa: cx };
 }
 
-let prevTimer = 0;
+let prevPendente = false, prevUltimo = 0;
+function agendarPrev(){
+  if(prevPendente) return;
+  prevPendente = true;
+  const espera = Math.max(120, 400 - (performance.now() - prevUltimo));
+  setTimeout(() => {
+    prevPendente = false; prevUltimo = performance.now();
+    if(!ed || ed.exportando) return;
+    const f = renderFinal().cv, p = $("#cvPrev").getContext("2d");
+    p.clearRect(0, 0, 144, 144); p.drawImage(f, 0, 0, 144, 144);
+  }, espera);
+}
 function desenhar(){
   if(!ed) return;
   renderConteudo(ctx, true);
-  // sobreposições de edição
   ctx.save();
   if(ed.forma === "laco" && ed.laco.length > 1 && ed.desenhando){
     ctx.beginPath(); ctx.moveTo(ed.laco[0][0], ed.laco[0][1]);
@@ -602,18 +902,18 @@ function desenhar(){
   }
   const t = textoSel();
   if(t){ const b = caixaTexto(t); ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = "#25D366"; ctx.strokeRect(b.x, b.y, b.w, b.h); }
+  if(cursorPincel && ed.ferramenta !== "mover"){
+    ctx.setLineDash([]); ctx.lineWidth = 2; ctx.strokeStyle = "#fff";
+    ctx.beginPath(); ctx.arc(cursorPincel[0], cursorPincel[1], ed.pincel, 0, Math.PI*2); ctx.stroke();
+    ctx.strokeStyle = "#128C7E"; ctx.lineWidth = 1; ctx.stroke();
+  }
   ctx.restore();
-
-  clearTimeout(prevTimer);
-  prevTimer = setTimeout(() => {
-    const f = renderFinal(), p = $("#cvPrev").getContext("2d");
-    p.clearRect(0, 0, 144, 144); p.drawImage(f, 0, 0, 144, 144);
-  }, 120);
+  agendarPrev();
 }
 
 /* ---------- gestos ---------- */
 const ptrs = new Map();
-let gesto = null;
+let gesto = null, cursorPincel = null;
 function ponto(e){
   const r = cv.getBoundingClientRect();
   return [ (e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height ];
@@ -629,8 +929,9 @@ function iniciarGesto(){
   const ps = Array.from(ptrs.values());
   if(ps.length === 1){
     const p = ps[0];
-    if(ed.forma === "laco" && ed.desenhando){
-      ed.laco = [p]; gesto = { tipo:"laco" }; return;
+    if(ed.forma === "laco" && ed.desenhando){ ed.laco = [p]; gesto = { tipo:"laco" }; return; }
+    if(ed.tipo === "foto" && ed.ferramenta !== "mover"){
+      salvarHist(); gesto = { tipo:"pincel", ultimo:p }; cursorPincel = p; pincelar(p, p); desenhar(); return;
     }
     const i = acharTexto(p);
     if(i >= 0){
@@ -644,10 +945,14 @@ function iniciarGesto(){
   } else if(ps.length >= 2){
     const [a, b] = ps;
     const c = [(a[0]+b[0])/2, (a[1]+b[1])/2], dist = Math.hypot(b[0]-a[0], b[1]-a[1]), ang = Math.atan2(b[1]-a[1], b[0]-a[0]);
+    cursorPincel = null;
     if(gesto && gesto.tipo === "texto"){
       gesto = { tipo:"pinchTexto", d0:dist, tam0: ed.textos[ed.sel].tam };
     } else {
-      if(gesto && gesto.tipo === "laco"){ ed.laco = []; }
+      if(gesto && gesto.tipo === "laco") ed.laco = [];
+      if(gesto && gesto.tipo === "pincel"){ // 2º dedo chegou logo: desfaz o toque do pincel
+        const h = ed.hist.pop(); ed.mask = h === undefined ? ed.mask : h; recompor();
+      }
       if(ed.forma === "laco") ed.desenhando = ed.laco.length < 3;
       gesto = { tipo:"pinch", c0:c, d0:dist, a0:ang, x0:ed.x, y0:ed.y, e0:ed.esc, r0:ed.rot };
     }
@@ -655,17 +960,20 @@ function iniciarGesto(){
   desenhar();
 }
 cv.addEventListener("pointerdown", e => {
+  if(!ed || ed.exportando) return;
   cv.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, ponto(e));
   iniciarGesto();
 });
 cv.addEventListener("pointermove", e => {
-  if(!ptrs.has(e.pointerId) || !gesto) return;
+  if(!ed || !ptrs.has(e.pointerId) || !gesto) return;
   ptrs.set(e.pointerId, ponto(e));
   const ps = Array.from(ptrs.values());
   if(gesto.tipo === "laco"){
     const p = ps[0], u = ed.laco[ed.laco.length - 1];
     if(!u || Math.hypot(p[0]-u[0], p[1]-u[1]) > 3) ed.laco.push(p);
+  } else if(gesto.tipo === "pincel"){
+    const p = ps[0]; pincelar(gesto.ultimo, p); gesto.ultimo = p; cursorPincel = p;
   } else if(gesto.tipo === "foto"){
     ed.x = gesto.x0 + ps[0][0] - gesto.p0[0]; ed.y = gesto.y0 + ps[0][1] - gesto.p0[1];
   } else if(gesto.tipo === "texto"){
@@ -687,39 +995,175 @@ cv.addEventListener("pointermove", e => {
   desenhar();
 });
 function fimPonteiro(e){
-  if(!ptrs.has(e.pointerId)) return;
+  if(!ed || !ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if(gesto && gesto.tipo === "laco"){
-    if(ed.laco.length > 10){ ed.desenhando = false; $("#avisoForma").textContent = "Recorte feito! Use 2 dedos para ajustar a foto dentro dele, ou “Refazer laço”."; }
-    else ed.laco = [];
+    if(ed.laco.length > 10) ed.desenhando = false; else ed.laco = [];
+    $("#avisoForma").textContent = textoAvisoForma();
   }
+  if(gesto && gesto.tipo === "pincel"){ $("#linhaPincel").style.display = "flex"; }
+  cursorPincel = null;
   gesto = null;
   if(ptrs.size > 0){
-    // continua com os dedos restantes (sem reiniciar o laço)
     const ps = Array.from(ptrs.values());
-    if(ps.length === 1 && !(ed.forma === "laco" && ed.desenhando)) {
-      gesto = { tipo:"foto", p0:ps[0], x0:ed.x, y0:ed.y };
-    }
+    if(ps.length === 1) gesto = { tipo:"foto", p0:ps[0], x0:ed.x, y0:ed.y };
   }
   desenhar();
 }
 cv.addEventListener("pointerup", fimPonteiro);
 cv.addEventListener("pointercancel", fimPonteiro);
 
+/* ============================================================
+   WebP animado: junta quadros WebP (gerados pelo canvas) num
+   arquivo animado (RIFF/VP8X/ANIM/ANMF), sem bibliotecas.
+   ============================================================ */
+const WebPAnim = {
+  str(u, o, n){ let s = ""; for(let i = 0; i < n; i++) s += String.fromCharCode(u[o + i]); return s; },
+  /** devolve os chunks de imagem (ALPH, VP8 , VP8L) de um WebP estático */
+  chunks(u){
+    if(this.str(u, 0, 4) !== "RIFF" || this.str(u, 8, 4) !== "WEBP") throw new Error("Quadro não é WebP");
+    const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out = [];
+    let o = 12;
+    while(o + 8 <= u.length){
+      const id = this.str(u, o, 4), sz = dv.getUint32(o + 4, true);
+      if(id === "ALPH" || id === "VP8 " || id === "VP8L"){
+        const pad = sz & 1, c = new Uint8Array(8 + sz + pad);
+        c.set(u.subarray(o, Math.min(u.length, o + 8 + sz)));
+        out.push(c);
+      }
+      o += 8 + sz + (sz & 1);
+    }
+    if(!out.length) throw new Error("Quadro WebP vazio");
+    return out;
+  },
+  u24(arr, o, v){ arr[o] = v & 255; arr[o+1] = (v >> 8) & 255; arr[o+2] = (v >> 16) & 255; },
+  u32(arr, o, v){ arr[o] = v & 255; arr[o+1] = (v >> 8) & 255; arr[o+2] = (v >> 16) & 255; arr[o+3] = (v >>> 24) & 255; },
+  chunk(id, payload){
+    const pad = payload.length & 1, c = new Uint8Array(8 + payload.length + pad);
+    for(let i = 0; i < 4; i++) c[i] = id.charCodeAt(i);
+    this.u32(c, 4, payload.length); c.set(payload, 8); return c;
+  },
+  /** quadros: [{chunks:[...], dur:ms}] */
+  montar(quadros, W, H){
+    const vp8x = new Uint8Array(10);
+    vp8x[0] = 0x10 | 0x02;               // alfa + animação
+    this.u24(vp8x, 4, W - 1); this.u24(vp8x, 7, H - 1);
+    const anim = new Uint8Array(6);       // fundo transparente, loop infinito
+    const partes = [this.chunk("VP8X", vp8x), this.chunk("ANIM", anim)];
+    for(const q of quadros){
+      const dados = q.chunks.reduce((n, c) => n + c.length, 0);
+      const p = new Uint8Array(16 + dados);
+      this.u24(p, 0, 0); this.u24(p, 3, 0);            // x/2, y/2
+      this.u24(p, 6, W - 1); this.u24(p, 9, H - 1);
+      this.u24(p, 12, Math.max(8, Math.round(q.dur)));  // duração (ms)
+      p[15] = 0x02;                                      // não mesclar (cada quadro substitui o anterior)
+      let o = 16; for(const c of q.chunks){ p.set(c, o); o += c.length; }
+      partes.push(this.chunk("ANMF", p));
+    }
+    const corpo = partes.reduce((n, c) => n + c.length, 0);
+    const out = new Uint8Array(12 + corpo);
+    out.set([82,73,70,70], 0); this.u32(out, 4, 4 + corpo); out.set([87,69,66,80], 8);
+    let o = 12; for(const c of partes){ out.set(c, o); o += c.length; }
+    return out;
+  }
+};
+function canvasParaWebp(c, q){
+  return new Promise((res, rej) => c.toBlob(b => {
+    if(!b || b.type !== "image/webp"){ rej(new Error("Este Android não gera WebP pelo navegador interno")); return; }
+    b.arrayBuffer().then(ab => res(new Uint8Array(ab)), rej);
+  }, "image/webp", q));
+}
+function u8ParaBase64(u){
+  let s = ""; const CH = 0x8000;
+  for(let i = 0; i < u.length; i += CH) s += String.fromCharCode.apply(null, u.subarray(i, i + CH));
+  return btoa(s);
+}
+function buscarQuadro(v, t){
+  return new Promise(res => {
+    let ok = false;
+    const fim = () => { if(ok) return; ok = true; v.removeEventListener("seeked", fim); res(); };
+    v.addEventListener("seeked", fim);
+    v.currentTime = Math.min(t, Math.max(0, (v.duration || t) - 0.03));
+    setTimeout(fim, 2500);
+  });
+}
+
+async function exportarVideo(){
+  const v = ed.src, FPS = 10, LIMITE = 500 * 1024;
+  ed.exportando = true;
+  v.pause();
+  try {
+    const n = Math.max(2, Math.round(ed.dur * FPS));
+    const quadros = [];
+    let caixa = null;
+    for(let i = 0; i < n; i++){
+      carregando(true, "Capturando quadros…", `${i + 1} de ${n}`);
+      await buscarQuadro(v, ed.ini + i / FPS);
+      const r = renderFinal(caixa);
+      if(!caixa && r.caixa){
+        // enquadramento único para todos os quadros, considerando os textos e a forma
+        caixa = r.caixa;
+      }
+      quadros.push(r.cv);
+      await pausa();
+    }
+    if(!caixa) throw new Error("Nada visível para salvar");
+    // reenquadra o 1º quadro (já usou a caixa calculada dele mesmo, então está igual)
+    const cache = {};   // qualidade -> chunks por quadro
+    const tentativas = [];
+    for(const passo of [1, 2, 3]) for(const q of [0.8, 0.65, 0.5, 0.38, 0.28, 0.2]) tentativas.push([passo, q]);
+    let final = null, t = 0;
+    for(const [passo, q] of tentativas){
+      t++;
+      const idx = []; for(let i = 0; i < n; i += passo) idx.push(i);
+      if(idx.length < 2) continue;
+      cache[q] = cache[q] || [];
+      let total = 0, estourou = false;
+      for(const i of idx){
+        if(!cache[q][i]){
+          carregando(true, "Comprimindo para caber em 500 KB…", `tentativa ${t} · quadro ${i + 1} de ${n}`);
+          await pausa();
+          cache[q][i] = WebPAnim.chunks(await canvasParaWebp(quadros[i], q));
+        }
+        total += cache[q][i].reduce((s, c) => s + c.length, 0) + 24;
+        if(total > LIMITE){ estourou = true; break; }
+      }
+      if(estourou) continue;
+      const arq = WebPAnim.montar(idx.map(i => ({ chunks: cache[q][i], dur: 1000 / FPS * passo })), S, S);
+      if(arq.length <= LIMITE){ final = arq; break; }
+    }
+    if(!final) throw new Error("O vídeo ficou pesado demais mesmo comprimido. Tente um trecho mais curto.");
+    carregando(true, "Salvando…");
+    await pausa(20);
+    const tray = quadros[0].toDataURL("image/png");
+    A.call("addAnimated", pacoteAtual, "data:image/webp;base64," + u8ParaBase64(final), tray, $("#emoji").value.trim() || "😀");
+    carregando(false);
+    A.toast(`Figurinha animada salva! (${Math.round(final.length / 1024)} KB)`);
+    sairEditor();
+    abrirPacote(pacoteAtual);
+  } catch(e){
+    carregando(false);
+    if(ed){ ed.exportando = false; v.play().catch(() => {}); }
+    A.toast("Erro: " + e.message);
+  }
+}
+
 /* ---------- salvar ---------- */
 $("#btSalvar").onclick = async () => {
+  if(!ed) return;
   if(ed.forma === "laco" && ed.laco.length < 3){
-    const ok = await confirmar("Laço não desenhado", "Você escolheu o recorte à mão mas não contornou nada. Salvar a foto inteira?", "Salvar inteira", false);
+    const ok = await confirmar("Laço não desenhado", "Você escolheu o recorte à mão mas não contornou nada. Salvar sem esse recorte?", "Salvar assim", false);
     if(!ok) return;
   }
-  carregando(true);
+  if(ed.tipo === "video"){ exportarVideo(); return; }
+  carregando(true, "Salvando…");
   setTimeout(() => {
     try {
-      const png = renderFinal().toDataURL("image/png");
-      const emo = $("#emoji").value.trim() || "😀";
-      A.call("addSticker", pacoteAtual, png, emo);
+      const png = renderFinal().cv.toDataURL("image/png");
+      A.call("addSticker", pacoteAtual, png, $("#emoji").value.trim() || "😀");
       carregando(false);
       A.toast("Figurinha salva!");
+      sairEditor();
       abrirPacote(pacoteAtual);
     } catch(e){ carregando(false); A.toast("Erro ao salvar: " + e.message); }
   }, 30);

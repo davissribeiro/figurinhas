@@ -1,9 +1,7 @@
 ./.github/workflows/build.yml
 ./.gitignore
-./ARQUIVOS.txt
 ./README.md
 ./app/build.gradle
-./app/figurinhas.jks
 ./app/src/main/AndroidManifest.xml
 ./app/src/main/assets/index.html
 ./app/src/main/java/br/davi/figurinhas/MainActivity.java

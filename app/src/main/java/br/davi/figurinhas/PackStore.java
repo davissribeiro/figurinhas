@@ -22,6 +22,7 @@ public class PackStore {
     public static final String TRAY = "tray.png";
     public static final int MAX_STICKERS = 30;
     private static final int MAX_STICKER_BYTES = 100 * 1024;
+    private static final int MAX_ANIMATED_BYTES = 500 * 1024;
     private static final int MAX_TRAY_BYTES = 50 * 1024;
 
     public static File root(Context c) {
@@ -64,7 +65,7 @@ public class PackStore {
         return out;
     }
 
-    public static synchronized String create(Context c, String name, String publisher) throws Exception {
+    public static synchronized String create(Context c, String name, String publisher, boolean animated) throws Exception {
         long now = System.currentTimeMillis();
         String id = "pack_" + now;
         JSONObject p = new JSONObject();
@@ -73,6 +74,7 @@ public class PackStore {
         p.put("publisher", clip(publisher, 128, "Eu"));
         p.put("created", now);
         p.put("version", 1);
+        p.put("animated", animated);
         p.put("stickers", new JSONArray());
         write(c, id, p);
         return id;
@@ -94,27 +96,49 @@ public class PackStore {
         d.delete();
     }
 
-    /** Recebe PNG 512x512 em base64, converte para WebP <= 100 KB. */
-    public static synchronized String addSticker(Context c, String id, String pngBase64, String emoji) throws Exception {
+    private static JSONObject packForAdd(Context c, String id, boolean animated) throws Exception {
         JSONObject p = read(c, id);
         if (p == null) throw new Exception("Pacote não encontrado");
-        JSONArray st = p.getJSONArray("stickers");
-        if (st.length() >= MAX_STICKERS) throw new Exception("O pacote já tem 30 figurinhas (limite do WhatsApp)");
+        if (p.optBoolean("animated") != animated)
+            throw new Exception(animated ? "Este pacote é de figurinhas paradas" : "Este pacote é de figurinhas animadas");
+        if (p.getJSONArray("stickers").length() >= MAX_STICKERS)
+            throw new Exception("O pacote já tem 30 figurinhas (limite do WhatsApp)");
+        return p;
+    }
 
+    /** Figurinha parada: recebe PNG 512x512 em base64 e converte para WebP <= 100 KB. */
+    public static synchronized String addSticker(Context c, String id, String pngBase64, String emoji) throws Exception {
+        JSONObject p = packForAdd(c, id, false);
         byte[] raw = Base64.decode(stripPrefix(pngBase64), Base64.DEFAULT);
         Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
         if (bmp == null) throw new Exception("Imagem inválida");
         if (bmp.getWidth() != 512 || bmp.getHeight() != 512) bmp = Bitmap.createScaledBitmap(bmp, 512, 512, true);
-
         byte[] webp = toWebp(bmp, MAX_STICKER_BYTES);
+        return save(c, id, p, webp, bmp, emoji);
+    }
+
+    /** Figurinha animada: recebe o WebP animado pronto (montado no editor) + PNG do 1º quadro para o ícone. */
+    public static synchronized String addAnimated(Context c, String id, String webpBase64, String trayPngBase64, String emoji) throws Exception {
+        JSONObject p = packForAdd(c, id, true);
+        byte[] webp = Base64.decode(stripPrefix(webpBase64), Base64.DEFAULT);
+        if (webp.length < 16 || webp[0] != 'R' || webp[1] != 'I' || webp[2] != 'F' || webp[3] != 'F'
+                || webp[8] != 'W' || webp[9] != 'E' || webp[10] != 'B' || webp[11] != 'P')
+            throw new Exception("Arquivo animado inválido");
+        if (webp.length > MAX_ANIMATED_BYTES) throw new Exception("Figurinha animada passou de 500 KB");
+        byte[] raw = Base64.decode(stripPrefix(trayPngBase64), Base64.DEFAULT);
+        Bitmap first = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        return save(c, id, p, webp, first, emoji);
+    }
+
+    private static String save(Context c, String id, JSONObject p, byte[] webp, Bitmap first, String emoji) throws Exception {
+        JSONArray st = p.getJSONArray("stickers");
         String file = "s" + System.currentTimeMillis() + ".webp";
         try (FileOutputStream o = new FileOutputStream(new File(dir(c, id), file))) { o.write(webp); }
-
         JSONObject s = new JSONObject();
         s.put("file", file);
         s.put("emoji", clip(emoji, 32, "😀"));
         st.put(s);
-        if (st.length() == 1) makeTray(c, id, bmp);
+        if (st.length() == 1 && first != null) makeTray(c, id, first);
         bump(p);
         write(c, id, p);
         return file;
@@ -127,7 +151,7 @@ public class PackStore {
         JSONArray nw = new JSONArray();
         for (int i = 0; i < st.length(); i++) {
             JSONObject s = st.getJSONObject(i);
-            if (s.optString("file").equals(file)) new File(dir(c, id), file).delete();
+            if (s.optString("file").equals(file)) new File(dir(c, id), safe(file)).delete();
             else nw.put(s);
         }
         p.put("stickers", nw);
@@ -145,6 +169,7 @@ public class PackStore {
     }
 
     private static void setTrayFrom(Context c, String id, String file) throws Exception {
+        // Em WebP animado, o BitmapFactory devolve o 1º quadro
         Bitmap b = BitmapFactory.decodeFile(new File(dir(c, id), safe(file)).getAbsolutePath());
         if (b != null) makeTray(c, id, b);
     }
@@ -154,7 +179,7 @@ public class PackStore {
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         t.compress(Bitmap.CompressFormat.PNG, 100, bo);
         byte[] data = bo.toByteArray();
-        if (data.length > MAX_TRAY_BYTES) { // praticamente impossível em 96x96, mas por garantia
+        if (data.length > MAX_TRAY_BYTES) {
             bo.reset();
             Bitmap.createScaledBitmap(src, 72, 72, true).compress(Bitmap.CompressFormat.PNG, 100, bo);
             data = bo.toByteArray();

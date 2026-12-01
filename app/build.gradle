@@ -8,8 +8,8 @@ android {
         applicationId 'br.davi.figurinhas'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '0.1'
+        versionCode 2
+        versionName '0.2'
     }
 
     // Chave fixa: assim cada APK novo instala POR CIMA do anterior sem apagar seus pacotes.
@@ -34,4 +34,10 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // Recorte automático (ML Kit, roda no aparelho; o modelo vem pelo Google Play Services)
+    implementation 'com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1'
+    implementation 'com.google.android.gms:play-services-base:18.5.0'
 }

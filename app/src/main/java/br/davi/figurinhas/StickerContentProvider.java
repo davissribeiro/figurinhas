@@ -74,7 +74,7 @@ public class StickerContentProvider extends ContentProvider {
             c.addRow(new Object[]{
                     p.optString("id"), p.optString("name"), p.optString("publisher"), PackStore.TRAY,
                     "", "", "", "", "", "",
-                    String.valueOf(p.optInt("version", 1)), 0, 0
+                    String.valueOf(p.optInt("version", 1)), 0, p.optBoolean("animated") ? 1 : 0
             });
         }
         c.setNotificationUri(getContext().getContentResolver(), uri);
