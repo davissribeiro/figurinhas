@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Figurinhas</title>
+<style>
+  :root{
+    --verde:#075E54; --verde2:#128C7E; --claro:#25D366; --fundo:#f0f2f5; --card:#fff;
+    --txt:#1f2c34; --sub:#667781; --borda:#e3e6e8; --perigo:#d93025;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--fundo);color:var(--txt);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;overscroll-behavior:none}
+  button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--verde2);color:#fff;font-weight:600}
+  button:active{filter:brightness(.9)}
+  button.sec{background:#e7ecef;color:var(--txt)}
+  button.perigo{background:var(--perigo)}
+  button:disabled{opacity:.45}
+  input,select{font:inherit;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;width:100%;background:#fff;color:var(--txt)}
+  .tela{display:none;flex-direction:column;height:100%}
+  .tela.ativa{display:flex}
+  header{background:var(--verde);color:#fff;display:flex;align-items:center;gap:8px;padding:12px 12px;min-height:56px}
+  header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header button{background:transparent;padding:8px 10px;font-size:20px;line-height:1}
+  .conteudo{flex:1;overflow:auto;padding:12px}
+  .rodape{padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;background:var(--card);border-top:1px solid var(--borda)}
+  .rodape button{flex:1}
+
+  /* Home */
+  .pacote{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
+  .pacote img,.pacote .sem{width:52px;height:52px;border-radius:10px;background:#eef1f3 center/contain no-repeat;object-fit:contain}
+  .pacote .sem{display:flex;align-items:center;justify-content:center;font-size:26px}
+  .pacote .info{flex:1;min-width:0}
+  .pacote b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pacote small{color:var(--sub)}
+  .vazio{text-align:center;color:var(--sub);padding:48px 16px}
+  .vazio .big{font-size:56px}
+
+  /* Pack */
+  .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+  .grade .fig{aspect-ratio:1;background:var(--card);border-radius:12px;display:flex;align-items:center;justify-content:center;position:relative}
+  .grade .fig img{width:88%;height:88%;object-fit:contain}
+  .grade .fig .ic{position:absolute;top:4px;left:6px;font-size:12px;background:var(--claro);color:#fff;border-radius:6px;padding:1px 5px}
+  .grade .add{border:2px dashed #b9c3c9;background:transparent;color:var(--sub);font-size:34px}
+  .dica{color:var(--sub);font-size:14px;margin:4px 2px 12px}
+
+  /* Editor */
+  #telaEditor .conteudo{padding:8px;display:flex;flex-direction:column;gap:8px}
+  #telaEditor .conteudo>*{flex-shrink:0}
+  .palco{position:relative;width:100%;max-width:460px;margin:0 auto;aspect-ratio:1;border-radius:14px;overflow:hidden;
+    background:repeating-conic-gradient(#d9dee2 0% 25%,#fff 0% 50%) 0 0/24px 24px;touch-action:none}
+  .palco canvas{width:100%;height:100%;display:block;touch-action:none}
+  .abas{display:flex;gap:6px;max-width:460px;margin:0 auto;width:100%}
+  .abas button{flex:1;padding:9px 4px;font-size:14px;background:#e7ecef;color:var(--txt)}
+  .abas button.on{background:var(--verde2);color:#fff}
+  .painel{max-width:460px;margin:0 auto;width:100%;background:var(--card);border-radius:14px;padding:12px;display:none;flex-direction:column;gap:10px}
+  .painel.on{display:flex}
+  .linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .linha>label{font-size:14px;color:var(--sub);min-width:64px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips button{padding:8px 12px;font-size:14px;background:#e7ecef;color:var(--txt)}
+  .chips button.on{background:var(--verde2);color:#fff}
+  .cores{display:flex;gap:8px;flex-wrap:wrap}
+  .cores span{width:30px;height:30px;border-radius:50%;border:2px solid #cfd6da;display:inline-block}
+  .cores span.on{outline:3px solid var(--verde2);outline-offset:2px}
+  input[type=range]{padding:0;border:0;flex:1}
+  .aviso{font-size:13px;color:var(--sub)}
+  .prev{display:flex;align-items:center;gap:10px;max-width:460px;margin:0 auto;width:100%}
+  .prev canvas{width:72px;height:72px;border-radius:10px;background:#dfe5e8}
+  .prev .emoji{width:70px;text-align:center;font-size:22px;padding:6px}
+
+  /* Dialog / sheet */
+  .veu{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:50}
+  .veu.on{display:flex}
+  .folha{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:85vh;overflow:auto}
+  .folha h2{margin:0 0 4px;font-size:18px}
+  .folha p{margin:0;color:var(--sub)}
+  .folha .acoes{display:flex;gap:8px;margin-top:6px}
+  .folha .acoes button{flex:1}
+  .folha .lista button{width:100%;text-align:left;background:#f3f5f6;color:var(--txt);margin-bottom:6px}
+  #carregando{position:fixed;inset:0;background:rgba(255,255,255,.7);display:none;align-items:center;justify-content:center;z-index:60;font-weight:600}
+  #carregando.on{display:flex}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+
+<!-- ===================== HOME ===================== -->
+<section id="telaHome" class="tela ativa">
+  <header><h1>Figurinhas</h1></header>
+  <div class="conteudo" id="listaPacotes"></div>
+  <div class="rodape"><button id="btNovoPacote">+ Novo pacote</button></div>
+</section>
+
+<!-- ===================== PACOTE ===================== -->
+<section id="telaPacote" class="tela">
+  <header>
+    <button id="btVoltarPacote" aria-label="Voltar">←</button>
+    <h1 id="nomePacote">Pacote</h1>
+    <button id="btMenuPacote" aria-label="Opções">⋮</button>
+  </header>
+  <div class="conteudo">
+    <div class="dica" id="dicaPacote"></div>
+    <div class="grade" id="gradePacote"></div>
+  </div>
+  <div class="rodape"><button id="btWhats">Adicionar ao WhatsApp</button></div>
+</section>
+
+<!-- ===================== EDITOR ===================== -->
+<section id="telaEditor" class="tela">
+  <header>
+    <button id="btVoltarEditor" aria-label="Voltar">←</button>
+    <h1>Nova figurinha</h1>
+    <button id="btTrocarFoto" aria-label="Trocar foto" title="Trocar foto">🖼️</button>
+  </header>
+  <div class="conteudo">
+    <div class="palco" id="palco"><canvas id="cv" width="512" height="512"></canvas></div>
+
+    <div class="abas">
+      <button data-aba="recorte" class="on">✂️ Recorte</button>
+      <button data-aba="texto">🔤 Texto</button>
+      <button data-aba="estilo">✨ Estilo</button>
+    </div>
+
+    <div class="painel on" id="pRecorte">
+      <div class="chips" id="formas">
+        <button data-forma="nenhum" class="on">Inteira</button>
+        <button data-forma="arred">Arredondada</button>
+        <button data-forma="circulo">Círculo</button>
+        <button data-forma="laco">Laço (à mão)</button>
+      </div>
+      <div class="aviso" id="avisoForma">Arraste com 1 dedo para mover a foto. Use 2 dedos para dar zoom e girar.</div>
+      <div class="linha" id="linhaLaco" style="display:none">
+        <button class="sec" id="btRefazerLaco">↺ Refazer laço</button>
+      </div>
+      <div class="linha">
+        <button class="sec" id="btCentralizar">Centralizar</button>
+        <button class="sec" id="btGirar">↻ 90°</button>
+        <button class="sec" id="btEspelhar">⇋ Espelhar</button>
+      </div>
+    </div>
+
+    <div class="painel" id="pTexto">
+      <div class="linha">
+        <input id="txtEntrada" placeholder="Digite o texto…" autocomplete="off">
+        <button id="btAddTexto">+ Texto</button>
+      </div>
+      <div class="aviso" id="avisoTexto">Toque num texto para selecioná-lo e arraste para mover. Para aumentar ou diminuir, use 2 dedos começando em cima do texto.</div>
+      <div id="opcoesTexto" style="display:none;flex-direction:column;gap:10px">
+        <div class="linha"><label>Tamanho</label><input type="range" id="txtTamanho" min="20" max="160" value="64"></div>
+        <div class="linha"><label>Cor</label><div class="cores" id="txtCores"></div></div>
+        <div class="linha"><label>Contorno</label><div class="cores" id="txtContornos"></div></div>
+        <div class="linha"><label>Fonte</label>
+          <select id="txtFonte">
+            <option value="900|sans-serif">Pesada</option>
+            <option value="700|sans-serif-condensed, sans-serif">Condensada</option>
+            <option value="700|serif">Serifada</option>
+            <option value="700|cursive">Cursiva</option>
+            <option value="400|casual, cursive">Casual</option>
+            <option value="700|monospace">Máquina</option>
+          </select>
+        </div>
+        <div class="linha">
+          <button class="sec" data-pos="topo">Topo</button>
+          <button class="sec" data-pos="meio">Meio</button>
+          <button class="sec" data-pos="base">Base</button>
+          <button class="perigo" id="btApagarTexto">Apagar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="painel" id="pEstilo">
+      <div class="linha"><label>Borda</label>
+        <div class="chips" id="bordas">
+          <button data-borda="0">Sem</button>
+          <button data-borda="8" class="on">Fina</button>
+          <button data-borda="14">Grossa</button>
+        </div>
+      </div>
+      <div class="linha"><label>Cor da borda</label><div class="cores" id="bordaCores"></div></div>
+      <div class="linha"><label>Sombra</label>
+        <div class="chips" id="sombras">
+          <button data-sombra="0" class="on">Sem</button>
+          <button data-sombra="1">Leve</button>
+        </div>
+      </div>
+      <div class="aviso">A figurinha é ajustada automaticamente para 512×512, WebP, até 100 KB, como o WhatsApp exige.</div>
+    </div>
+
+    <div class="prev">
+      <canvas id="cvPrev" width="144" height="144"></canvas>
+      <div style="flex:1">
+        <div class="aviso">Emoji da figurinha (ajuda na busca do WhatsApp)</div>
+        <input id="emoji" class="emoji" value="😀" maxlength="8">
+      </div>
+    </div>
+  </div>
+  <div class="rodape"><button id="btSalvar">Salvar figurinha</button></div>
+</section>
+
+<input type="file" id="arquivo" accept="image/*">
+<div class="veu" id="veu"><div class="folha" id="folha"></div></div>
+<div id="carregando">Processando…</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Ponte com o Android (window.Android). Fora do app, use um mock.
+   ============================================================ */
+const A = {
+  call(fn, ...args){
+    if(!window.Android || !Android[fn]) throw new Error("Ponte Android indisponível");
+    const r = JSON.parse(Android[fn](...args));
+    if(!r.ok) throw new Error(r.error || "Erro");
+    return r.data;
+  },
+  toast(m){ if(window.Android && Android.toast) Android.toast(m); else console.log(m); }
+};
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const carregando = on => $("#carregando").classList.toggle("on", on);
+
+/* ======================= Navegação ======================= */
+let telaAtual = "Home", pacoteAtual = null;
+function mostrar(t){
+  $$(".tela").forEach(e => e.classList.remove("ativa"));
+  $("#tela" + t).classList.add("ativa");
+  telaAtual = t;
+}
+window.goBack = function(){
+  if($("#veu").classList.contains("on")){ fecharFolha(null); return true; }
+  if(telaAtual === "Editor"){ abrirPacote(pacoteAtual); return true; }
+  if(telaAtual === "Pacote"){ abrirHome(); return true; }
+  return false;
+};
+
+/* ======================= Folhas (diálogos) ======================= */
+let resolverFolha = null;
+function folha(html, ligar){
+  $("#folha").innerHTML = html;
+  $("#veu").classList.add("on");
+  return new Promise(res => { resolverFolha = res; if(ligar) ligar($("#folha")); });
+}
+function fecharFolha(v){
+  $("#veu").classList.remove("on");
+  const r = resolverFolha; resolverFolha = null; if(r) r(v);
+}
+$("#veu").addEventListener("click", e => { if(e.target.id === "veu") fecharFolha(null); });
+
+function perguntar(titulo, campos, okTxt = "OK"){
+  const h = `<h2>${esc(titulo)}</h2>` + campos.map((c,i) =>
+      `<label class="aviso">${esc(c.label)}</label><input data-i="${i}" value="${esc(c.valor||"")}" maxlength="${c.max||128}">`).join("") +
+    `<div class="acoes"><button class="sec" data-a="x">Cancelar</button><button data-a="ok">${esc(okTxt)}</button></div>`;
+  return folha(h, f => {
+    const ins = f.querySelectorAll("input");
+    setTimeout(() => ins[0] && ins[0].focus(), 50);
+    f.querySelector('[data-a="x"]').onclick = () => fecharFolha(null);
+    f.querySelector('[data-a="ok"]').onclick = () => fecharFolha(Array.from(ins).map(i => i.value.trim()));
+  });
+}
+function confirmar(titulo, texto, okTxt = "Confirmar", perigo = true){
+  return folha(`<h2>${esc(titulo)}</h2><p>${esc(texto)}</p>
+    <div class="acoes"><button class="sec" data-a="x">Cancelar</button><button class="${perigo?"perigo":""}" data-a="ok">${esc(okTxt)}</button></div>`,
+    f => { f.querySelector('[data-a="x"]').onclick = () => fecharFolha(false);
+           f.querySelector('[data-a="ok"]').onclick = () => fecharFolha(true); });
+}
+function opcoes(titulo, itens){
+  return folha(`<h2>${esc(titulo)}</h2><div class="lista">` +
+      itens.map((t,i) => `<button data-i="${i}">${esc(t)}</button>`).join("") + `</div>`,
+    f => f.querySelectorAll(".lista button").forEach(b => b.onclick = () => fecharFolha(+b.dataset.i)));
+}
+
+/* ======================= HOME ======================= */
+function abrirHome(){
+  mostrar("Home");
+  let pacs = [];
+  try { pacs = A.call("listPacks"); } catch(e){ A.toast(e.message); }
+  const el = $("#listaPacotes");
+  if(!pacs.length){
+    el.innerHTML = `<div class="vazio"><div class="big">🗂️</div><p>Nenhum pacote ainda.</p>
+      <p>Crie um pacote, adicione pelo menos 3 figurinhas e mande pro WhatsApp.</p></div>`;
+    return;
+  }
+  el.innerHTML = pacs.map(p => `
+    <div class="pacote" data-id="${esc(p.id)}">
+      ${p.tray ? `<img src="${p.tray}" alt="">` : `<div class="sem">🙂</div>`}
+      <div class="info"><b>${esc(p.name)}</b><small>${p.count}/30 figurinhas · ${esc(p.publisher)}</small></div>
+      <span style="color:var(--sub)">›</span>
+    </div>`).join("");
+  el.querySelectorAll(".pacote").forEach(d => d.onclick = () => abrirPacote(d.dataset.id));
+}
+async function novoPacote(){
+  const r = await perguntar("Novo pacote", [{label:"Nome do pacote", valor:""}, {label:"Autor", valor: localStorage.autor || "Davi"}], "Criar");
+  if(!r) return null;
+  localStorage.autor = r[1] || "Davi";
+  try { return A.call("createPack", r[0] || "Meu pacote", r[1] || "Davi"); }
+  catch(e){ A.toast(e.message); return null; }
+}
+$("#btNovoPacote").onclick = async () => { const id = await novoPacote(); if(id) abrirPacote(id); };
+
+/* ======================= PACOTE ======================= */
+let pacoteDados = null;
+function abrirPacote(id){
+  pacoteAtual = id;
+  try { pacoteDados = A.call("getPack", id); } catch(e){ A.toast(e.message); abrirHome(); return; }
+  mostrar("Pacote");
+  $("#nomePacote").textContent = pacoteDados.name;
+  const st = pacoteDados.stickers || [], n = st.length;
+  $("#dicaPacote").textContent = n < 3
+    ? `${n}/30 · Faltam ${3-n} para poder enviar ao WhatsApp (mínimo 3).`
+    : `${n}/30 · Toque numa figurinha para opções. A primeira (ou a que você escolher) vira o ícone.`;
+  $("#btWhats").disabled = n < 3;
+  const g = $("#gradePacote");
+  g.innerHTML = st.map((s,i) => `<div class="fig" data-f="${esc(s.file)}">${i===0?'':''}<img src="${s.src}" alt=""></div>`).join("")
+    + (n < 30 ? `<button class="fig add" id="btNovaFig">+</button>` : "");
+  g.querySelectorAll(".fig[data-f]").forEach(d => d.onclick = () => menuFigurinha(d.dataset.f));
+  const b = $("#btNovaFig"); if(b) b.onclick = () => escolherFoto();
+}
+async function menuFigurinha(file){
+  const i = await opcoes("Figurinha", ["Usar como ícone do pacote", "Excluir figurinha", "Cancelar"]);
+  if(i === 0){ try { A.call("setTray", pacoteAtual, file); A.toast("Ícone atualizado"); } catch(e){ A.toast(e.message); } }
+  if(i === 1){ try { A.call("deleteSticker", pacoteAtual, file); abrirPacote(pacoteAtual); } catch(e){ A.toast(e.message); } }
+}
+$("#btVoltarPacote").onclick = () => abrirHome();
+$("#btWhats").onclick = () => { if(window.Android) Android.addToWhatsApp(pacoteAtual); };
+$("#btMenuPacote").onclick = async () => {
+  const i = await opcoes(pacoteDados.name, ["Renomear pacote", "Excluir pacote", "Cancelar"]);
+  if(i === 0){
+    const r = await perguntar("Renomear", [{label:"Nome", valor:pacoteDados.name},{label:"Autor", valor:pacoteDados.publisher}], "Salvar");
+    if(r){ try { A.call("renamePack", pacoteAtual, r[0], r[1]); } catch(e){ A.toast(e.message); } abrirPacote(pacoteAtual); }
+  } else if(i === 1){
+    if(await confirmar("Excluir pacote?", "As figurinhas deste pacote serão apagadas do app. No WhatsApp, as que já foram adicionadas continuam até você removê-las por lá.", "Excluir")){
+      A.call("deletePack", pacoteAtual); abrirHome();
+    }
+  }
+};
+
+/* ======================= Escolha de foto ======================= */
+function escolherFoto(){ $("#arquivo").value = ""; $("#arquivo").click(); }
+$("#arquivo").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  const url = URL.createObjectURL(f);
+  carregarImagem(url).then(() => URL.revokeObjectURL(url));
+});
+function carregarImagem(src){
+  carregando(true);
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      // reduz fotos enormes para o editor ficar fluido
+      const max = 1600, k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      carregando(false);
+      abrirEditor(c);
+      res();
+    };
+    im.onerror = () => { carregando(false); A.toast("Não consegui abrir essa imagem (formato não suportado?)"); res(); };
+    im.src = src;
+  });
+}
+window.onSharedImage = async function(){
+  const src = window.Android ? Android.takeSharedImage() : "";
+  if(!src) return;
+  let pacs = []; try { pacs = A.call("listPacks").filter(p => p.count < 30); } catch(e){}
+  const i = await opcoes("Adicionar em qual pacote?", [...pacs.map(p => `${p.name} (${p.count}/30)`), "+ Novo pacote"]);
+  if(i === null || i === undefined) return;
+  let id = i < pacs.length ? pacs[i].id : await novoPacote();
+  if(!id) return;
+  pacoteAtual = id;
+  carregarImagem(src);
+};
+
+/* ======================= EDITOR ======================= */
+const cv = $("#cv"), ctx = cv.getContext("2d");
+const S = 512;
+const CORES = ["#ffffff","#000000","#ffeb3b","#ff5252","#40c4ff","#69f0ae","#e040fb","#ff9800"];
+let ed = null;  // estado do editor
+
+function estadoInicial(img){
+  const k = Math.max(S / img.width, S / img.height); // cobre o quadro
+  return {
+    img, x:S/2, y:S/2, esc:k, rot:0, espelho:false,
+    forma:"nenhum", laco:[], desenhando:false,
+    textos:[], sel:-1,
+    borda:8, bordaCor:"#ffffff", sombra:0
+  };
+}
+function abrirEditor(img){
+  ed = estadoInicial(img);
+  mostrar("Editor");
+  selAba("recorte");
+  setForma("nenhum");
+  $$("#bordas button").forEach(b => b.classList.toggle("on", b.dataset.borda === "8"));
+  $$("#sombras button").forEach(b => b.classList.toggle("on", b.dataset.sombra === "0"));
+  pintarCores("#bordaCores", ed.bordaCor, c => { ed.bordaCor = c; desenhar(); });
+  $("#emoji").value = "😀";
+  atualizarPainelTexto();
+  desenhar();
+}
+$("#btVoltarEditor").onclick = () => abrirPacote(pacoteAtual);
+$("#btTrocarFoto").onclick = () => escolherFoto();
+
+/* ---------- abas ---------- */
+function selAba(a){
+  $$(".abas button").forEach(b => b.classList.toggle("on", b.dataset.aba === a));
+  $("#pRecorte").classList.toggle("on", a === "recorte");
+  $("#pTexto").classList.toggle("on", a === "texto");
+  $("#pEstilo").classList.toggle("on", a === "estilo");
+}
+$$(".abas button").forEach(b => b.onclick = () => selAba(b.dataset.aba));
+
+/* ---------- recorte ---------- */
+function setForma(f){
+  ed.forma = f;
+  $$("#formas button").forEach(b => b.classList.toggle("on", b.dataset.forma === f));
+  $("#linhaLaco").style.display = f === "laco" ? "flex" : "none";
+  if(f === "laco"){
+    ed.laco = []; ed.desenhando = true;
+    $("#avisoForma").textContent = "Contorne com o dedo a parte que quer manter. Depois, use 2 dedos para ajustar a foto dentro do recorte.";
+  } else {
+    ed.desenhando = false;
+    $("#avisoForma").textContent = "Arraste com 1 dedo para mover a foto. Use 2 dedos para dar zoom e girar.";
+  }
+  desenhar();
+}
+$$("#formas button").forEach(b => b.onclick = () => setForma(b.dataset.forma));
+$("#btRefazerLaco").onclick = () => { ed.laco = []; ed.desenhando = true; desenhar(); };
+$("#btCentralizar").onclick = () => {
+  const k = Math.max(S / ed.img.width, S / ed.img.height);
+  const r = ((ed.rot % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+  const deitada = Math.abs(Math.sin(r)) > 0.7;
+  ed.esc = deitada ? Math.max(S / ed.img.height, S / ed.img.width) : k;
+  ed.x = S/2; ed.y = S/2; desenhar();
+};
+$("#btGirar").onclick = () => { ed.rot += Math.PI/2; desenhar(); };
+$("#btEspelhar").onclick = () => { ed.espelho = !ed.espelho; desenhar(); };
+
+function caminhoForma(c){
+  c.beginPath();
+  if(ed.forma === "circulo") c.arc(S/2, S/2, S/2 - 2, 0, Math.PI*2);
+  else if(ed.forma === "arred"){
+    const r = 90, m = 2, w = S - 2*m;
+    c.moveTo(m+r, m); c.arcTo(m+w, m, m+w, m+w, r); c.arcTo(m+w, m+w, m, m+w, r);
+    c.arcTo(m, m+w, m, m, r); c.arcTo(m, m, m+w, m, r); c.closePath();
+  } else if(ed.forma === "laco" && ed.laco.length > 2){
+    c.moveTo(ed.laco[0][0], ed.laco[0][1]);
+    for(const p of ed.laco) c.lineTo(p[0], p[1]);
+    c.closePath();
+  } else c.rect(0, 0, S, S);
+}
+
+/* ---------- texto ---------- */
+function pintarCores(sel, atual, cb){
+  const el = $(sel);
+  el.innerHTML = CORES.map(c => `<span data-c="${c}" style="background:${c}" class="${c===atual?"on":""}"></span>`).join("");
+  el.querySelectorAll("span").forEach(s => s.onclick = () => {
+    el.querySelectorAll("span").forEach(x => x.classList.remove("on")); s.classList.add("on"); cb(s.dataset.c);
+  });
+}
+function fonteCss(t){ const [peso, fam] = t.fonte.split("|"); return `${peso} ${t.tam}px ${fam}`; }
+function linhasTexto(t){ return t.texto.split("\n"); }
+function caixaTexto(t){
+  ctx.save(); ctx.font = fonteCss(t);
+  const ls = linhasTexto(t), w = Math.max(...ls.map(l => ctx.measureText(l).width));
+  ctx.restore();
+  const h = ls.length * t.tam * 1.1;
+  return { x: t.x - w/2 - 10, y: t.y - h/2 - 8, w: w + 20, h: h + 16 };
+}
+function textoSel(){ return ed && ed.sel >= 0 ? ed.textos[ed.sel] : null; }
+function atualizarPainelTexto(){
+  const t = textoSel();
+  $("#opcoesTexto").style.display = t ? "flex" : "none";
+  $("#txtEntrada").value = t ? t.texto : "";
+  $("#btAddTexto").textContent = "+ Texto";
+  if(!t) return;
+  $("#txtTamanho").value = t.tam;
+  $("#txtFonte").value = t.fonte;
+  pintarCores("#txtCores", t.cor, c => { t.cor = c; desenhar(); });
+  pintarCores("#txtContornos", t.contorno, c => { t.contorno = c; desenhar(); });
+}
+$("#btAddTexto").onclick = () => {
+  const v = $("#txtEntrada").value.trim() || "Texto";
+  const n = ed.textos.length;
+  ed.textos.push({ texto:v, x:S/2, y: n % 2 ? 80 : S - 80, tam:64, cor:"#ffffff", contorno:"#000000", fonte:"900|sans-serif" });
+  ed.sel = ed.textos.length - 1;
+  atualizarPainelTexto(); desenhar();
+};
+$("#txtEntrada").addEventListener("input", e => {
+  const t = textoSel(); if(!t) return;
+  t.texto = e.target.value || " "; desenhar();
+});
+$("#txtTamanho").addEventListener("input", e => { const t = textoSel(); if(t){ t.tam = +e.target.value; desenhar(); } });
+$("#txtFonte").addEventListener("change", e => { const t = textoSel(); if(t){ t.fonte = e.target.value; desenhar(); } });
+$$("[data-pos]").forEach(b => b.onclick = () => {
+  const t = textoSel(); if(!t) return;
+  const h = caixaTexto(t).h;
+  t.x = S/2; t.y = b.dataset.pos === "topo" ? h/2 + 6 : b.dataset.pos === "base" ? S - h/2 - 6 : S/2;
+  desenhar();
+});
+$("#btApagarTexto").onclick = () => { if(ed.sel >= 0){ ed.textos.splice(ed.sel, 1); ed.sel = -1; atualizarPainelTexto(); desenhar(); } };
+
+/* ---------- estilo ---------- */
+$$("#bordas button").forEach(b => b.onclick = () => {
+  $$("#bordas button").forEach(x => x.classList.remove("on")); b.classList.add("on"); ed.borda = +b.dataset.borda; desenhar();
+});
+$$("#sombras button").forEach(b => b.onclick = () => {
+  $$("#sombras button").forEach(x => x.classList.remove("on")); b.classList.add("on"); ed.sombra = +b.dataset.sombra; desenhar();
+});
+
+/* ---------- renderização ---------- */
+// Desenha foto recortada + textos num canvas 512 (sem borda)
+function renderConteudo(c, comLacoIncompleto){
+  c.clearRect(0, 0, S, S);
+  c.save();
+  c.translate(ed.x, ed.y); c.rotate(ed.rot); c.scale(ed.espelho ? -ed.esc : ed.esc, ed.esc);
+  c.drawImage(ed.img, -ed.img.width/2, -ed.img.height/2);
+  c.restore();
+  const recortar = ed.forma !== "nenhum" && !(ed.forma === "laco" && (ed.laco.length < 3 || (ed.desenhando && comLacoIncompleto)));
+  if(recortar){
+    c.save(); c.globalCompositeOperation = "destination-in"; caminhoForma(c); c.fillStyle = "#000"; c.fill(); c.restore();
+  }
+  for(const t of ed.textos){
+    c.save();
+    c.font = fonteCss(t); c.textAlign = "center"; c.textBaseline = "middle";
+    c.lineJoin = "round"; c.miterLimit = 2;
+    const ls = linhasTexto(t), lh = t.tam * 1.1, y0 = t.y - (ls.length - 1) * lh / 2;
+    ls.forEach((l, i) => {
+      if(t.contorno){ c.lineWidth = Math.max(3, t.tam * 0.16); c.strokeStyle = t.contorno; c.strokeText(l, t.x, y0 + i*lh); }
+      c.fillStyle = t.cor; c.fillText(l, t.x, y0 + i*lh);
+    });
+    c.restore();
+  }
+}
+
+// Gera a figurinha final 512x512: ajusta ao conteúdo, aplica borda e sombra.
+function renderFinal(){
+  const base = document.createElement("canvas"); base.width = base.height = S;
+  const bc = base.getContext("2d");
+  renderConteudo(bc, false);
+
+  // caixa do conteúdo visível
+  const d = bc.getImageData(0, 0, S, S).data;
+  let x0 = S, y0 = S, x1 = -1, y1 = -1;
+  for(let y = 0; y < S; y++) for(let x = 0; x < S; x++){
+    if(d[(y*S + x)*4 + 3] > 8){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+  }
+  const out = document.createElement("canvas"); out.width = out.height = S;
+  if(x1 < 0) return out; // vazio
+
+  const pad = ed.borda + (ed.sombra ? 10 : 4);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const k = Math.min((S - 2*pad) / w, (S - 2*pad) / h);
+  const dw = w * k, dh = h * k, dx = (S - dw)/2, dy = (S - dh)/2;
+
+  const fit = document.createElement("canvas"); fit.width = fit.height = S;
+  const fc = fit.getContext("2d");
+  fc.imageSmoothingQuality = "high";
+  fc.drawImage(base, x0, y0, w, h, dx, dy, dw, dh);
+
+  const oc = out.getContext("2d");
+  if(ed.borda > 0){
+    const sil = document.createElement("canvas"); sil.width = sil.height = S;
+    const sc = sil.getContext("2d");
+    sc.drawImage(fit, 0, 0);
+    sc.globalCompositeOperation = "source-in"; sc.fillStyle = ed.bordaCor; sc.fillRect(0, 0, S, S);
+    const contorno = document.createElement("canvas"); contorno.width = contorno.height = S;
+    const cc = contorno.getContext("2d");
+    const r = ed.borda, passos = 24;
+    for(let i = 0; i < passos; i++){
+      const a = i / passos * Math.PI * 2;
+      cc.drawImage(sil, Math.cos(a) * r, Math.sin(a) * r);
+    }
+    cc.drawImage(sil, 0, 0);
+    if(ed.sombra){ oc.save(); oc.shadowColor = "rgba(0,0,0,.35)"; oc.shadowBlur = 8; oc.shadowOffsetY = 3; }
+    oc.drawImage(contorno, 0, 0);
+    if(ed.sombra) oc.restore();
+  } else if(ed.sombra){
+    oc.save(); oc.shadowColor = "rgba(0,0,0,.35)"; oc.shadowBlur = 8; oc.shadowOffsetY = 3; oc.drawImage(fit, 0, 0); oc.restore();
+  }
+  oc.drawImage(fit, 0, 0);
+  return out;
+}
+
+let prevTimer = 0;
+function desenhar(){
+  if(!ed) return;
+  renderConteudo(ctx, true);
+  // sobreposições de edição
+  ctx.save();
+  if(ed.forma === "laco" && ed.laco.length > 1 && ed.desenhando){
+    ctx.beginPath(); ctx.moveTo(ed.laco[0][0], ed.laco[0][1]);
+    for(const p of ed.laco) ctx.lineTo(p[0], p[1]);
+    ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.strokeStyle = "#128C7E"; ctx.stroke();
+  } else if(ed.forma !== "nenhum" && !(ed.forma === "laco" && ed.laco.length < 3)){
+    caminhoForma(ctx); ctx.setLineDash([8, 6]); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(18,140,126,.8)"; ctx.stroke();
+  }
+  const t = textoSel();
+  if(t){ const b = caixaTexto(t); ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = "#25D366"; ctx.strokeRect(b.x, b.y, b.w, b.h); }
+  ctx.restore();
+
+  clearTimeout(prevTimer);
+  prevTimer = setTimeout(() => {
+    const f = renderFinal(), p = $("#cvPrev").getContext("2d");
+    p.clearRect(0, 0, 144, 144); p.drawImage(f, 0, 0, 144, 144);
+  }, 120);
+}
+
+/* ---------- gestos ---------- */
+const ptrs = new Map();
+let gesto = null;
+function ponto(e){
+  const r = cv.getBoundingClientRect();
+  return [ (e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height ];
+}
+function acharTexto(p){
+  for(let i = ed.textos.length - 1; i >= 0; i--){
+    const b = caixaTexto(ed.textos[i]);
+    if(p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h) return i;
+  }
+  return -1;
+}
+function iniciarGesto(){
+  const ps = Array.from(ptrs.values());
+  if(ps.length === 1){
+    const p = ps[0];
+    if(ed.forma === "laco" && ed.desenhando){
+      ed.laco = [p]; gesto = { tipo:"laco" }; return;
+    }
+    const i = acharTexto(p);
+    if(i >= 0){
+      if(ed.sel !== i){ ed.sel = i; atualizarPainelTexto(); }
+      const t = ed.textos[i]; gesto = { tipo:"texto", p0:p, x0:t.x, y0:t.y };
+      selAba("texto");
+    } else {
+      if(ed.sel !== -1){ ed.sel = -1; atualizarPainelTexto(); }
+      gesto = { tipo:"foto", p0:p, x0:ed.x, y0:ed.y };
+    }
+  } else if(ps.length >= 2){
+    const [a, b] = ps;
+    const c = [(a[0]+b[0])/2, (a[1]+b[1])/2], dist = Math.hypot(b[0]-a[0], b[1]-a[1]), ang = Math.atan2(b[1]-a[1], b[0]-a[0]);
+    if(gesto && gesto.tipo === "texto"){
+      gesto = { tipo:"pinchTexto", d0:dist, tam0: ed.textos[ed.sel].tam };
+    } else {
+      if(gesto && gesto.tipo === "laco"){ ed.laco = []; }
+      if(ed.forma === "laco") ed.desenhando = ed.laco.length < 3;
+      gesto = { tipo:"pinch", c0:c, d0:dist, a0:ang, x0:ed.x, y0:ed.y, e0:ed.esc, r0:ed.rot };
+    }
+  }
+  desenhar();
+}
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, ponto(e));
+  iniciarGesto();
+});
+cv.addEventListener("pointermove", e => {
+  if(!ptrs.has(e.pointerId) || !gesto) return;
+  ptrs.set(e.pointerId, ponto(e));
+  const ps = Array.from(ptrs.values());
+  if(gesto.tipo === "laco"){
+    const p = ps[0], u = ed.laco[ed.laco.length - 1];
+    if(!u || Math.hypot(p[0]-u[0], p[1]-u[1]) > 3) ed.laco.push(p);
+  } else if(gesto.tipo === "foto"){
+    ed.x = gesto.x0 + ps[0][0] - gesto.p0[0]; ed.y = gesto.y0 + ps[0][1] - gesto.p0[1];
+  } else if(gesto.tipo === "texto"){
+    const t = ed.textos[ed.sel];
+    t.x = gesto.x0 + ps[0][0] - gesto.p0[0]; t.y = gesto.y0 + ps[0][1] - gesto.p0[1];
+  } else if(ps.length >= 2){
+    const [a, b] = ps, dist = Math.hypot(b[0]-a[0], b[1]-a[1]);
+    if(gesto.tipo === "pinchTexto"){
+      const t = ed.textos[ed.sel];
+      t.tam = Math.max(14, Math.min(220, gesto.tam0 * dist / gesto.d0));
+      $("#txtTamanho").value = t.tam;
+    } else if(gesto.tipo === "pinch"){
+      const c = [(a[0]+b[0])/2, (a[1]+b[1])/2], ang = Math.atan2(b[1]-a[1], b[0]-a[0]);
+      ed.esc = Math.max(0.02, gesto.e0 * dist / gesto.d0);
+      ed.rot = gesto.r0 + (ang - gesto.a0);
+      ed.x = gesto.x0 + c[0] - gesto.c0[0]; ed.y = gesto.y0 + c[1] - gesto.c0[1];
+    }
+  }
+  desenhar();
+});
+function fimPonteiro(e){
+  if(!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if(gesto && gesto.tipo === "laco"){
+    if(ed.laco.length > 10){ ed.desenhando = false; $("#avisoForma").textContent = "Recorte feito! Use 2 dedos para ajustar a foto dentro dele, ou “Refazer laço”."; }
+    else ed.laco = [];
+  }
+  gesto = null;
+  if(ptrs.size > 0){
+    // continua com os dedos restantes (sem reiniciar o laço)
+    const ps = Array.from(ptrs.values());
+    if(ps.length === 1 && !(ed.forma === "laco" && ed.desenhando)) {
+      gesto = { tipo:"foto", p0:ps[0], x0:ed.x, y0:ed.y };
+    }
+  }
+  desenhar();
+}
+cv.addEventListener("pointerup", fimPonteiro);
+cv.addEventListener("pointercancel", fimPonteiro);
+
+/* ---------- salvar ---------- */
+$("#btSalvar").onclick = async () => {
+  if(ed.forma === "laco" && ed.laco.length < 3){
+    const ok = await confirmar("Laço não desenhado", "Você escolheu o recorte à mão mas não contornou nada. Salvar a foto inteira?", "Salvar inteira", false);
+    if(!ok) return;
+  }
+  carregando(true);
+  setTimeout(() => {
+    try {
+      const png = renderFinal().toDataURL("image/png");
+      const emo = $("#emoji").value.trim() || "😀";
+      A.call("addSticker", pacoteAtual, png, emo);
+      carregando(false);
+      A.toast("Figurinha salva!");
+      abrirPacote(pacoteAtual);
+    } catch(e){ carregando(false); A.toast("Erro ao salvar: " + e.message); }
+  }, 30);
+};
+
+/* ======================= início ======================= */
+abrirHome();
+</script>
+</body>
+</html>
