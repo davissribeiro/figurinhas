@@ -21,12 +21,14 @@
   input,select{font:inherit;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;width:100%;background:#fff;color:var(--txt)}
   .tela{display:none;flex-direction:column;height:100%}
   .tela.ativa{display:flex}
-  header{background:var(--verde);color:#fff;display:flex;align-items:center;gap:8px;padding:12px 12px;min-height:56px}
-  header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header{background:var(--verde);color:#fff;display:flex;align-items:center;gap:4px;padding:12px 8px;min-height:56px}
+  header h1{font-size:19px;margin:0 4px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   header button{background:transparent;padding:8px 10px;font-size:20px;line-height:1}
+  header button.txt{font-size:15px;border:1px solid rgba(255,255,255,.5);padding:6px 10px}
   .conteudo{flex:1;overflow:auto;padding:12px}
   .rodape{padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;background:var(--card);border-top:1px solid var(--borda)}
-  .rodape button{flex:1}
+  .rodape button{flex:1;padding:12px 8px}
+  .rodape[hidden]{display:none}
 
   /* Home */
   .pacote{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
@@ -35,14 +37,23 @@
   .pacote .info{flex:1;min-width:0}
   .pacote b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pacote small{color:var(--sub)}
+  .pacote.soltas{background:#e8f6f1;border:1px dashed #9fd8c4}
+  .pacote.soltas .sem{background:#cdeee2}
   .tag{display:inline-block;font-size:11px;font-weight:700;background:#e0f6ea;color:var(--verde);border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:middle}
-  .vazio{text-align:center;color:var(--sub);padding:48px 16px}
+  .titulo-secao{font-size:13px;color:var(--sub);font-weight:600;margin:14px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
+  .vazio{text-align:center;color:var(--sub);padding:32px 16px}
   .vazio .big{font-size:56px}
 
   /* Pack */
   .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
-  .grade .fig{aspect-ratio:1;background:var(--card);border-radius:12px;display:flex;align-items:center;justify-content:center;position:relative}
-  .grade .fig img{width:88%;height:88%;object-fit:contain}
+  .grade .fig{aspect-ratio:1;background:var(--card);border-radius:12px;display:flex;align-items:center;justify-content:center;position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .grade .fig img{width:88%;height:88%;object-fit:contain;pointer-events:none}
+  .grade .fig .b{position:absolute;bottom:4px;right:4px;font-size:10px;font-weight:700;background:rgba(0,0,0,.55);color:#fff;border-radius:5px;padding:1px 4px}
+  .grade .fig .b.ruim{background:#e37400}
+  .grade .fig .ck{position:absolute;top:5px;left:5px;width:22px;height:22px;border-radius:50%;border:2px solid #b9c3c9;background:#fff;display:none;align-items:center;justify-content:center;font-size:13px;color:#fff}
+  .selecionando .grade .fig .ck{display:flex}
+  .grade .fig.sel{outline:3px solid var(--claro);outline-offset:-3px}
+  .grade .fig.sel .ck{background:var(--claro);border-color:var(--claro)}
   .grade .add{border:2px dashed #b9c3c9;background:transparent;color:var(--sub);font-size:34px}
   .dica{color:var(--sub);font-size:14px;margin:4px 2px 12px}
 
@@ -84,13 +95,14 @@
   .folha p{margin:0;color:var(--sub)}
   .folha .acoes{display:flex;gap:8px;margin-top:6px}
   .folha .acoes button{flex:1}
-  .folha .lista button{width:100%;text-align:left;background:#f3f5f6;color:var(--txt);margin-bottom:6px}
+  .folha .lista button{width:100%;text-align:left;background:#f3f5f6;color:var(--txt);margin-bottom:6px;font-weight:500}
+  .folha .lista button small{display:block;color:var(--sub);font-size:12px;font-weight:400}
   .tipos{display:flex;gap:8px}
   .tipos button{flex:1;background:#f3f5f6;color:var(--txt);border:2px solid transparent;text-align:left;font-weight:500}
   .tipos button b{display:block;font-size:16px}
   .tipos button small{color:var(--sub);font-size:12px}
   .tipos button.on{border-color:var(--verde2);background:#e8f6f1}
-  #carregando{position:fixed;inset:0;background:rgba(255,255,255,.8);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:60;font-weight:600;text-align:center;padding:24px}
+  #carregando{position:fixed;inset:0;background:rgba(255,255,255,.85);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:60;font-weight:600;text-align:center;padding:24px}
   #carregando.on{display:flex}
   #carregando small{font-weight:400;color:var(--sub)}
   input[type=file]{display:none}
@@ -102,7 +114,10 @@
 <section id="telaHome" class="tela ativa">
   <header><h1>Figurinhas</h1></header>
   <div class="conteudo" id="listaPacotes"></div>
-  <div class="rodape"><button id="btNovoPacote">+ Novo pacote</button></div>
+  <div class="rodape">
+    <button class="sec" id="btImportarHome">📥 Importar</button>
+    <button id="btNovoPacote">+ Novo pacote</button>
+  </div>
 </section>
 
 <!-- ===================== PACOTE ===================== -->
@@ -110,13 +125,24 @@
   <header>
     <button id="btVoltarPacote" aria-label="Voltar">←</button>
     <h1 id="nomePacote">Pacote</h1>
+    <button id="btSelTudo" class="txt" hidden>Tudo</button>
+    <button id="btSelecionar" class="txt">Selecionar</button>
     <button id="btMenuPacote" aria-label="Opções">⋮</button>
   </header>
   <div class="conteudo">
     <div class="dica" id="dicaPacote"></div>
     <div class="grade" id="gradePacote"></div>
   </div>
-  <div class="rodape"><button id="btWhats">Adicionar ao WhatsApp</button></div>
+  <div class="rodape" id="rodNormal"><button id="btWhats">Adicionar ao WhatsApp</button></div>
+  <div class="rodape" id="rodSoltas" hidden>
+    <button class="sec" id="btImpWebp">📥 Importar .webp</button>
+    <button class="sec" id="btImpLink">🔗 Link Sticker.ly</button>
+  </div>
+  <div class="rodape" id="rodSel" hidden>
+    <button id="btSelMover">Mover</button>
+    <button class="sec" id="btSelCopiar">Copiar</button>
+    <button class="perigo" id="btSelExcluir">Excluir</button>
+  </div>
 </section>
 
 <!-- ===================== EDITOR ===================== -->
@@ -243,9 +269,11 @@
 
 <script>
 "use strict";
+const SOLTAS = "soltas";
 /* ============================================================
    Ponte com o Android (window.Android)
    ============================================================ */
+let pendente = null;
 const A = {
   call(fn, ...args){
     if(!window.Android || !Android[fn]) throw new Error("Ponte Android indisponível");
@@ -253,13 +281,29 @@ const A = {
     if(!r.ok) throw new Error(r.error || "Erro");
     return r.data;
   },
+  /** Operações longas: o Android responde depois em window.onNative */
+  async(fn, ...args){
+    return new Promise((res, rej) => {
+      if(!window.Android || !Android[fn]){ rej(new Error("Ponte Android indisponível")); return; }
+      pendente = { res, rej };
+      try { Android[fn](...args); } catch(e){ pendente = null; rej(e); }
+    });
+  },
   toast(m){ if(window.Android && Android.toast) Android.toast(m); else console.log("TOAST", m); }
 };
+window.onNative = function(json){
+  const r = JSON.parse(json), p = pendente; pendente = null;
+  if(!p) return;
+  if(r.ok) p.res(r.data); else p.rej(new Error(r.error || "Erro"));
+};
+window.onProgress = function(t){ carregando(true, $("#carregandoTxt").textContent || "Processando…", t); };
+
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pausa = (ms = 0) => new Promise(r => setTimeout(r, ms));
 const fmtS = v => (+v).toFixed(1).replace(".", ",") + " s";
+const plural = (n, s, p) => n + " " + (n === 1 ? s : p);
 function carregando(on, txt = "Processando…", sub = ""){
   $("#carregando").classList.toggle("on", on);
   $("#carregandoTxt").textContent = txt; $("#carregandoSub").textContent = sub;
@@ -273,8 +317,10 @@ function mostrar(t){
   telaAtual = t;
 }
 window.goBack = function(){
+  if($("#carregando").classList.contains("on")) return true;
   if($("#veu").classList.contains("on")){ fecharFolha(null); return true; }
   if(telaAtual === "Editor"){ sairEditor(); abrirPacote(pacoteAtual); return true; }
+  if(telaAtual === "Pacote" && selecao){ sairSelecao(); return true; }
   if(telaAtual === "Pacote"){ abrirHome(); return true; }
   return false;
 };
@@ -310,9 +356,11 @@ function confirmar(titulo, texto, okTxt = "Confirmar", perigo = true){
     f => { f.querySelector('[data-a="x"]').onclick = () => fecharFolha(false);
            f.querySelector('[data-a="ok"]').onclick = () => fecharFolha(true); });
 }
-function opcoes(titulo, itens){
-  return folha(`<h2>${esc(titulo)}</h2><div class="lista">` +
-      itens.map((t,i) => `<button data-i="${i}">${esc(t)}</button>`).join("") + `</div>`,
+/** itens: string ou {txt, sub, off} */
+function opcoes(titulo, itens, texto = ""){
+  return folha(`<h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ""}<div class="lista">` +
+      itens.map((t,i) => { const o = typeof t === "string" ? { txt:t } : t;
+        return `<button data-i="${i}" ${o.off ? "disabled" : ""}>${esc(o.txt)}${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</button>`; }).join("") + `</div>`,
     f => f.querySelectorAll(".lista button").forEach(b => b.onclick = () => fecharFolha(+b.dataset.i)));
 }
 
@@ -321,24 +369,32 @@ function abrirHome(){
   mostrar("Home");
   let pacs = [];
   try { pacs = A.call("listPacks"); } catch(e){ A.toast(e.message); }
+  const soltas = pacs.find(p => p.loose), normais = pacs.filter(p => !p.loose);
   const el = $("#listaPacotes");
-  if(!pacs.length){
-    el.innerHTML = `<div class="vazio"><div class="big">🗂️</div><p>Nenhum pacote ainda.</p>
+  let h = "";
+  if(soltas) h += `
+    <div class="pacote soltas" data-id="${SOLTAS}">
+      <div class="sem">📁</div>
+      <div class="info"><b>Figurinhas soltas</b><small>${plural(soltas.count, "figurinha", "figurinhas")} · pasta para organizar</small></div>
+      <span style="color:var(--sub)">›</span>
+    </div>`;
+  h += `<div class="titulo-secao">Pacotes</div>`;
+  if(!normais.length){
+    h += `<div class="vazio"><div class="big">🗂️</div><p>Nenhum pacote ainda.</p>
       <p>Crie um pacote, adicione pelo menos 3 figurinhas e mande pro WhatsApp.</p></div>`;
-    return;
-  }
-  el.innerHTML = pacs.map(p => `
+  } else h += normais.map(p => `
     <div class="pacote" data-id="${esc(p.id)}">
-      ${p.tray ? `<img src="${p.tray}" alt="">` : `<div class="sem">${p.animated ? "🎬" : "🙂"}</div>`}
+      ${p.tray ? `<img src="${esc(p.tray)}" alt="">` : `<div class="sem">${p.animated ? "🎬" : "🙂"}</div>`}
       <div class="info"><b>${esc(p.name)}${p.animated ? '<span class="tag">ANIMADO</span>' : ""}</b>
         <small>${p.count}/30 figurinhas · ${esc(p.publisher)}</small></div>
       <span style="color:var(--sub)">›</span>
     </div>`).join("");
+  el.innerHTML = h;
   el.querySelectorAll(".pacote").forEach(d => d.onclick = () => abrirPacote(d.dataset.id));
 }
 
-/** tipoFixo: undefined = usuário escolhe; true/false = já definido (ex.: veio de "Compartilhar"). */
-function novoPacote(tipoFixo){
+/** tipoFixo: undefined = usuário escolhe; true/false = já definido. */
+function novoPacote(tipoFixo, nomeSugerido = ""){
   let animado = tipoFixo === true;
   const escolha = tipoFixo === undefined ? `
     <label class="aviso">Tipo (o WhatsApp não mistura os dois no mesmo pacote)</label>
@@ -347,7 +403,7 @@ function novoPacote(tipoFixo){
       <button data-t="1"><b>🎬 Vídeos</b><small>Figurinhas animadas</small></button>
     </div>` : "";
   return folha(`<h2>Novo pacote${tipoFixo === true ? " animado" : ""}</h2>
-    <label class="aviso">Nome do pacote</label><input id="npNome" maxlength="128">
+    <label class="aviso">Nome do pacote</label><input id="npNome" maxlength="128" value="${esc(nomeSugerido)}">
     <label class="aviso">Autor</label><input id="npAutor" maxlength="128" value="${esc(localStorage.autor || "Davi")}">
     ${escolha}
     <div class="acoes"><button class="sec" data-a="x">Cancelar</button><button data-a="ok">Criar</button></div>`,
@@ -367,47 +423,210 @@ function novoPacote(tipoFixo){
   });
 }
 $("#btNovoPacote").onclick = async () => { const id = await novoPacote(); if(id) abrirPacote(id); };
+$("#btImportarHome").onclick = async () => {
+  const i = await opcoes("Importar figurinhas", [
+    { txt:"📥 Arquivos .webp do celular", sub:"Vão para as Figurinhas soltas. Dica: a pasta do WhatsApp guarda as figurinhas que você já enviou ou recebeu." },
+    { txt:"🔗 Link de pacote do Sticker.ly", sub:"Baixa o pacote inteiro, com nome e autor" },
+    "Cancelar"]);
+  if(i === 0) importarWebp();
+  if(i === 1) importarLink();
+};
 
 /* ======================= PACOTE ======================= */
-let pacoteDados = null;
+let pacoteDados = null, selecao = null;   // selecao: Set de arquivos (modo seleção) ou null
+const ehSoltas = () => !!(pacoteDados && pacoteDados.loose);
+
 function abrirPacote(id){
-  pacoteAtual = id;
+  pacoteAtual = id; selecao = null;
   try { pacoteDados = A.call("getPack", id); } catch(e){ A.toast(e.message); abrirHome(); return; }
   pacoteAnimado = !!pacoteDados.animated;
   mostrar("Pacote");
-  $("#nomePacote").textContent = pacoteDados.name + (pacoteAnimado ? " 🎬" : "");
-  const st = pacoteDados.stickers || [], n = st.length;
-  $("#dicaPacote").textContent = (n < 3
-    ? `${n}/30 · Faltam ${3-n} para poder enviar ao WhatsApp (mínimo 3).`
-    : `${n}/30 · Toque numa figurinha para opções. A primeira (ou a que você escolher) vira o ícone.`)
-    + (pacoteAnimado ? " Pacote animado: toque em + para escolher um vídeo." : "");
-  $("#btWhats").disabled = n < 3;
+  renderPacote();
+}
+function renderPacote(){
+  const p = pacoteDados, st = p.stickers || [], n = st.length, solta = ehSoltas();
+  $("#telaPacote").classList.toggle("selecionando", !!selecao);
+  $("#nomePacote").textContent = selecao ? plural(selecao.size, "selecionada", "selecionadas")
+                                         : p.name + (p.animated && !solta ? " 🎬" : "");
+  $("#btMenuPacote").hidden = solta || !!selecao;
+  $("#btSelTudo").hidden = !selecao;
+  $("#btSelecionar").hidden = !n;
+  $("#btSelecionar").textContent = selecao ? "Cancelar" : "Selecionar";
+  $("#rodNormal").hidden = !!selecao || solta;
+  $("#rodSoltas").hidden = !!selecao || !solta;
+  $("#rodSel").hidden = !selecao;
+  ["#btSelMover","#btSelCopiar","#btSelExcluir"].forEach(b => $(b).disabled = !selecao || !selecao.size);
+
+  if(solta){
+    $("#dicaPacote").textContent = `${plural(n, "figurinha", "figurinhas")} · Pasta só para organizar: não vai para o WhatsApp e não tem limite. ` +
+      (n ? "Toque numa figurinha para mover ou copiar para um pacote." : "Importe arquivos .webp ou um link do Sticker.ly.");
+  } else {
+    $("#dicaPacote").textContent = (n < 3
+      ? `${n}/30 · Faltam ${3-n} para poder enviar ao WhatsApp (mínimo 3).`
+      : `${n}/30 · Toque numa figurinha para opções.`)
+      + (pacoteAnimado ? " Pacote animado: toque em + para escolher um vídeo." : "");
+    $("#btWhats").disabled = n < 3;
+  }
   const g = $("#gradePacote");
-  g.innerHTML = st.map(s => `<div class="fig" data-f="${esc(s.file)}"><img src="${s.src}" alt=""></div>`).join("")
-    + (n < 30 ? `<button class="fig add" id="btNovaFig">+</button>` : "");
-  g.querySelectorAll(".fig[data-f]").forEach(d => d.onclick = () => menuFigurinha(d.dataset.f));
+  g.innerHTML = st.map(s => `<div class="fig ${selecao && selecao.has(s.file) ? "sel" : ""}" data-f="${esc(s.file)}">
+      <span class="ck">✓</span><img src="${esc(s.src)}" alt="" loading="lazy">
+      ${s.valid === false ? '<span class="b ruim">⚠</span>' : (solta && s.animated ? '<span class="b">ANIM</span>' : "")}
+    </div>`).join("")
+    + (!solta && !selecao && n < 30 ? `<button class="fig add" id="btNovaFig">+</button>` : "");
+  g.querySelectorAll(".fig[data-f]").forEach(d => {
+    d.onclick = () => selecao ? alternarSel(d.dataset.f) : menuFigurinha(d.dataset.f);
+    d.oncontextmenu = e => { e.preventDefault(); if(!selecao){ selecao = new Set(); } alternarSel(d.dataset.f); };
+  });
   const b = $("#btNovaFig"); if(b) b.onclick = () => escolherArquivo();
 }
+function alternarSel(f){ if(selecao.has(f)) selecao.delete(f); else selecao.add(f); renderPacote(); }
+function sairSelecao(){ selecao = null; renderPacote(); }
+$("#btSelecionar").onclick = () => { selecao ? sairSelecao() : (selecao = new Set(), renderPacote()); };
+$("#btSelTudo").onclick = () => {
+  const todos = pacoteDados.stickers.map(s => s.file);
+  selecao = selecao.size === todos.length ? new Set() : new Set(todos);
+  renderPacote();
+};
+$("#btSelMover").onclick = () => moverOuCopiar([...selecao], false);
+$("#btSelCopiar").onclick = () => moverOuCopiar([...selecao], true);
+$("#btSelExcluir").onclick = () => excluirFigurinhas([...selecao]);
+
 async function menuFigurinha(file){
-  const i = await opcoes("Figurinha", ["Usar como ícone do pacote", "Excluir figurinha", "Cancelar"]);
-  if(i === 0){ try { A.call("setTray", pacoteAtual, file); A.toast("Ícone atualizado"); } catch(e){ A.toast(e.message); } }
-  if(i === 1){ try { A.call("deleteSticker", pacoteAtual, file); abrirPacote(pacoteAtual); } catch(e){ A.toast(e.message); } }
+  const s = pacoteDados.stickers.find(x => x.file === file);
+  const itens = [], acoes = [];
+  if(!ehSoltas()){ itens.push("⭐ Usar como ícone do pacote"); acoes.push("icone"); }
+  itens.push("➡️ Mover para…"); acoes.push("mover");
+  itens.push("📄 Copiar para…"); acoes.push("copiar");
+  itens.push("🗑️ Excluir"); acoes.push("excluir");
+  itens.push("Cancelar"); acoes.push("");
+  const aviso = s && s.valid === false ? "⚠ Esta figurinha animada está fora do padrão do WhatsApp (tamanho ou peso), então só pode ficar nas soltas." : "";
+  const i = await opcoes("Figurinha", itens, aviso);
+  const a = acoes[i];
+  if(a === "icone"){ try { A.call("setTray", pacoteAtual, file); A.toast("Ícone atualizado"); } catch(e){ A.toast(e.message); } }
+  if(a === "mover") moverOuCopiar([file], false);
+  if(a === "copiar") moverOuCopiar([file], true);
+  if(a === "excluir") excluirFigurinhas([file]);
 }
-$("#btVoltarPacote").onclick = () => abrirHome();
+
+async function excluirFigurinhas(files){
+  if(!files.length) return;
+  if(files.length > 1 && !(await confirmar("Excluir figurinhas?", `${plural(files.length, "figurinha será apagada", "figurinhas serão apagadas")} deste ${ehSoltas() ? "local" : "pacote"}.`, "Excluir"))) return;
+  try { A.call("deleteStickers", pacoteAtual, JSON.stringify(files)); A.toast(plural(files.length, "figurinha excluída", "figurinhas excluídas")); }
+  catch(e){ A.toast(e.message); }
+  abrirPacote(pacoteAtual);
+}
+
+/** Escolhe o destino respeitando as regras do WhatsApp e move/copia. */
+async function moverOuCopiar(files, copiar){
+  if(!files.length) return;
+  const sts = pacoteDados.stickers.filter(s => files.includes(s.file));
+  const temAnim = sts.some(s => s.animated), temParada = sts.some(s => !s.animated), invalida = sts.some(s => s.valid === false);
+  let pacs = [];
+  try { pacs = A.call("listPacks").filter(p => p.id !== pacoteAtual); } catch(e){ A.toast(e.message); return; }
+  const destinos = [], itens = [];
+  for(const p of pacs){
+    if(p.loose){ destinos.push(p.id); itens.push({ txt:"📁 Figurinhas soltas", sub:"Pasta para organizar, sem limite" }); continue; }
+    let motivo = "";
+    if(invalida) motivo = "a seleção tem figurinha fora do padrão";
+    else if(temAnim && temParada) motivo = "a seleção mistura animadas e paradas";
+    else if(!!p.animated !== temAnim) motivo = p.animated ? "pacote de animadas" : "pacote de paradas";
+    else if(p.count + sts.length > 30) motivo = p.count >= 30 ? "pacote cheio" : `cabem só mais ${30 - p.count}`;
+    destinos.push(p.id);
+    itens.push({ txt:`${p.animated ? "🎬" : "🖼️"} ${p.name}`, sub: motivo ? "Indisponível: " + motivo : `${p.count}/30`, off: !!motivo });
+  }
+  const podeNovo = !invalida && !(temAnim && temParada) && sts.length <= 30;
+  if(podeNovo){ destinos.push("+novo"); itens.push({ txt:"+ Novo pacote", sub: temAnim ? "Pacote animado" : "Pacote de paradas" }); }
+  destinos.push(""); itens.push("Cancelar");
+
+  const i = await opcoes(`${copiar ? "Copiar" : "Mover"} ${plural(sts.length, "figurinha", "figurinhas")} para…`, itens);
+  if(i === null || i === undefined || !destinos[i]) return;
+  let to = destinos[i];
+  if(to === "+novo"){ to = await novoPacote(temAnim); if(!to) return; }
+  try {
+    const n = A.call("moveStickers", pacoteAtual, to, JSON.stringify(files), copiar ? "1" : "0");
+    const nome = to === SOLTAS ? "Figurinhas soltas" : (pacs.find(p => p.id === to) || { name:"o novo pacote" }).name;
+    A.toast(`${plural(n, "figurinha", "figurinhas")} ${copiar ? (n === 1 ? "copiada" : "copiadas") : (n === 1 ? "movida" : "movidas")} para ${nome}.` +
+      (!copiar && !ehSoltas() ? " Se este pacote já está no WhatsApp, toque em Adicionar ao WhatsApp para atualizar." : ""));
+  } catch(e){ A.toast(e.message); }
+  abrirPacote(pacoteAtual);
+}
+
+$("#btVoltarPacote").onclick = () => { if(selecao) sairSelecao(); else abrirHome(); };
 $("#btWhats").onclick = () => { if(window.Android) Android.addToWhatsApp(pacoteAtual); };
+$("#btImpWebp").onclick = () => importarWebp();
+$("#btImpLink").onclick = () => importarLink();
 $("#btMenuPacote").onclick = async () => {
   const i = await opcoes(pacoteDados.name, ["Renomear pacote", "Excluir pacote", "Cancelar"]);
   if(i === 0){
     const r = await perguntar("Renomear", [{label:"Nome", valor:pacoteDados.name},{label:"Autor", valor:pacoteDados.publisher}], "Salvar");
     if(r){ try { A.call("renamePack", pacoteAtual, r[0], r[1]); } catch(e){ A.toast(e.message); } abrirPacote(pacoteAtual); }
   } else if(i === 1){
-    if(await confirmar("Excluir pacote?", "As figurinhas deste pacote serão apagadas do app. No WhatsApp, as que já foram adicionadas continuam até você removê-las por lá.", "Excluir")){
-      A.call("deletePack", pacoteAtual); abrirHome();
-    }
+    const n = (pacoteDados.stickers || []).length;
+    const j = n ? await opcoes("Excluir pacote?", [
+        { txt:"📁 Excluir e guardar as figurinhas nas soltas" },
+        { txt:"🗑️ Excluir tudo", sub:"As figurinhas também serão apagadas do app" }, "Cancelar"],
+        "No WhatsApp, as que já foram adicionadas continuam até você removê-las por lá.")
+      : ((await confirmar("Excluir pacote?", "O pacote está vazio.", "Excluir")) ? 1 : 2);
+    if(j !== 0 && j !== 1) return;
+    try {
+      if(j === 0) A.call("moveStickers", pacoteAtual, SOLTAS, JSON.stringify(pacoteDados.stickers.map(s => s.file)), "0");
+      A.call("deletePack", pacoteAtual);
+    } catch(e){ A.toast(e.message); }
+    abrirHome();
   }
 };
 
-/* ======================= Escolha de arquivo ======================= */
+/* ======================= IMPORTAR ======================= */
+function resumoImport(r){
+  const partes = [`${plural(r.importadas, "figurinha importada", "figurinhas importadas")}`];
+  if(r.animadas) partes.push(`${r.animadas} animada${r.animadas > 1 ? "s" : ""}`);
+  if(r.repetidas) partes.push(`${r.repetidas} repetida${r.repetidas > 1 ? "s" : ""} ignorada${r.repetidas > 1 ? "s" : ""}`);
+  if(r.invalidas) partes.push(`${r.invalidas} fora do padrão (⚠)`);
+  if(r.falhas) partes.push(`${r.falhas} com erro${r.erro ? ": " + r.erro : ""}`);
+  return partes.join(" · ");
+}
+async function importarWebp(){
+  carregando(true, "Importando…", "Escolha uma ou várias figurinhas");
+  try {
+    const r = await A.async("importFiles", SOLTAS);
+    carregando(false);
+    if(r.cancel) return;
+    A.toast(resumoImport(r));
+    abrirPacote(SOLTAS);
+  } catch(e){ carregando(false); A.toast("Erro: " + e.message); }
+}
+async function importarLink(prefill = ""){
+  let modo = "pacote";
+  const r = await folha(`<h2>Importar do Sticker.ly</h2>
+    <p>No Sticker.ly, abra o pacote › Compartilhar › Copiar link, e cole aqui. Ou compartilhe o link direto para o app Figurinhas.</p>
+    <input id="lkUrl" placeholder="https://sticker.ly/s/…" value="${esc(prefill)}" autocomplete="off">
+    <label class="aviso">Destino</label>
+    <div class="tipos">
+      <button data-t="pacote" class="on"><b>📦 Novo pacote</b><small>Com o nome do Sticker.ly</small></button>
+      <button data-t="soltas"><b>📁 Soltas</b><small>Só guardar</small></button>
+    </div>
+    <div class="acoes"><button class="sec" data-a="x">Cancelar</button><button data-a="ok">Importar</button></div>`,
+  f => {
+    if(!prefill) setTimeout(() => $("#lkUrl").focus(), 50);
+    f.querySelectorAll(".tipos button").forEach(b => b.onclick = () => {
+      f.querySelectorAll(".tipos button").forEach(x => x.classList.remove("on")); b.classList.add("on"); modo = b.dataset.t;
+    });
+    f.querySelector('[data-a="x"]').onclick = () => fecharFolha(null);
+    f.querySelector('[data-a="ok"]').onclick = () => fecharFolha($("#lkUrl").value.trim());
+  });
+  if(!r) return;
+  carregando(true, "Importando do Sticker.ly…", "Conectando");
+  try {
+    const d = await A.async("importStickerly", r, modo);
+    carregando(false);
+    let msg = `“${d.nome}”: ` + resumoImport(d);
+    if(d.paraSoltas) msg += ` · ${d.paraSoltas} foram para as soltas (não cabiam no pacote)`;
+    A.toast(msg);
+    abrirPacote(d.dest);
+  } catch(e){ carregando(false); A.toast(e.message); }
+}
+
+/* ======================= Escolha de arquivo (editor) ======================= */
 function escolherArquivo(){
   const inp = $("#arquivo");
   inp.accept = pacoteAnimado ? "video/*" : "image/*";
@@ -471,9 +690,21 @@ window.onShared = async function(){
   if(!window.Android) return;
   const kind = Android.sharedKind();
   if(!kind) return;
+  if(kind === "files"){
+    carregando(true, "Importando…", plural(Android.sharedCount(), "arquivo", "arquivos"));
+    try { const r = await A.async("importShared"); carregando(false); if(!r.cancel){ A.toast(resumoImport(r)); abrirPacote(SOLTAS); } }
+    catch(e){ carregando(false); A.toast(e.message); }
+    return;
+  }
+  if(kind === "link"){
+    const t = Android.takeSharedText();
+    const m = t.match(/https?:\/\/\S*sticker\.ly\/s\/[A-Za-z0-9]+/i);
+    importarLink(m ? m[0] : t.trim());
+    return;
+  }
   const animado = kind === "video";
   let pacs = [];
-  try { pacs = A.call("listPacks").filter(p => p.count < 30 && !!p.animated === animado); } catch(e){}
+  try { pacs = A.call("listPacks").filter(p => !p.loose && p.count < 30 && !!p.animated === animado); } catch(e){}
   const i = await opcoes(animado ? "Adicionar vídeo em qual pacote animado?" : "Adicionar em qual pacote?",
     [...pacs.map(p => `${p.name} (${p.count}/30)`), animado ? "+ Novo pacote animado" : "+ Novo pacote"]);
   if(i === null || i === undefined){ Android.clearShared(); return; }
@@ -800,7 +1031,6 @@ function desenharFonte(c, img, alpha){
 function renderConteudo(c, edicao){
   c.clearRect(0, 0, S, S);
   if(edicao && ed.mask && ed.ferramenta !== "mover") desenharFonte(c, ed.src, 0.22); // mostra o que foi apagado
-  // camada da foto (separada, para o recorte de forma não afetar o fantasma)
   const camada = renderConteudo._c || (renderConteudo._c = Object.assign(document.createElement("canvas"), { width:S, height:S }));
   const lc = camada.getContext("2d");
   lc.clearRect(0, 0, S, S);
@@ -835,8 +1065,8 @@ function caixaVisivel(cnv){
   return x1 < 0 ? null : { x:x0, y:y0, w:x1 - x0 + 1, h:y1 - y0 + 1 };
 }
 
-/** Gera a figurinha final 512x512: enquadra no conteúdo, aplica borda e sombra.
-    caixaFixa: no vídeo, usa o mesmo enquadramento em todos os quadros (sem tremer). */
+/** Figurinha final 512x512: enquadra no conteúdo, aplica borda e sombra.
+    caixaFixa: no vídeo, mesmo enquadramento em todos os quadros (sem tremer). */
 function renderFinal(caixaFixa){
   const base = document.createElement("canvas"); base.width = base.height = S;
   renderConteudo(base.getContext("2d"), false);
@@ -1100,16 +1330,12 @@ async function exportarVideo(){
       carregando(true, "Capturando quadros…", `${i + 1} de ${n}`);
       await buscarQuadro(v, ed.ini + i / FPS);
       const r = renderFinal(caixa);
-      if(!caixa && r.caixa){
-        // enquadramento único para todos os quadros, considerando os textos e a forma
-        caixa = r.caixa;
-      }
+      if(!caixa && r.caixa) caixa = r.caixa;  // enquadramento único para todos os quadros
       quadros.push(r.cv);
       await pausa();
     }
     if(!caixa) throw new Error("Nada visível para salvar");
-    // reenquadra o 1º quadro (já usou a caixa calculada dele mesmo, então está igual)
-    const cache = {};   // qualidade -> chunks por quadro
+    const cache = {};
     const tentativas = [];
     for(const passo of [1, 2, 3]) for(const q of [0.8, 0.65, 0.5, 0.38, 0.28, 0.2]) tentativas.push([passo, q]);
     let final = null, t = 0;
@@ -1135,8 +1361,7 @@ async function exportarVideo(){
     if(!final) throw new Error("O vídeo ficou pesado demais mesmo comprimido. Tente um trecho mais curto.");
     carregando(true, "Salvando…");
     await pausa(20);
-    const tray = quadros[0].toDataURL("image/png");
-    A.call("addAnimated", pacoteAtual, "data:image/webp;base64," + u8ParaBase64(final), tray, $("#emoji").value.trim() || "😀");
+    A.call("addAnimated", pacoteAtual, "data:image/webp;base64," + u8ParaBase64(final), $("#emoji").value.trim() || "😀");
     carregando(false);
     A.toast(`Figurinha animada salva! (${Math.round(final.length / 1024)} KB)`);
     sairEditor();

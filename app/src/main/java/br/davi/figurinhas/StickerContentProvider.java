@@ -17,7 +17,7 @@ import java.io.FileNotFoundException;
 import java.util.Collections;
 import java.util.List;
 
-/** Contrato do WhatsApp para apps de figurinhas de terceiros. */
+/** Contrato do WhatsApp para apps de figurinhas de terceiros. A pasta "soltas" nunca é exposta. */
 public class StickerContentProvider extends ContentProvider {
 
     private static final String[] PACK_COLS = {
@@ -44,21 +44,27 @@ public class StickerContentProvider extends ContentProvider {
         return true;
     }
 
+    private JSONObject exposto(String id) {
+        if (PackStore.LOOSE.equals(id)) return null;
+        return PackStore.read(getContext(), id);
+    }
+
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
         int m = matcher.match(uri);
-        if (m == METADATA_ALL) return packCursor(uri, PackStore.all(getContext()));
+        if (m == METADATA_ALL) return packCursor(uri, PackStore.all(getContext(), false));
         if (m == METADATA_ONE) {
-            JSONObject p = PackStore.read(getContext(), uri.getLastPathSegment());
+            JSONObject p = exposto(uri.getLastPathSegment());
             return packCursor(uri, p == null ? Collections.emptyList() : Collections.singletonList(p));
         }
         if (m == STICKERS) {
             MatrixCursor c = new MatrixCursor(STICKER_COLS);
-            JSONObject p = PackStore.read(getContext(), uri.getLastPathSegment());
+            JSONObject p = exposto(uri.getLastPathSegment());
             if (p != null) {
                 JSONArray st = p.optJSONArray("stickers");
                 for (int i = 0; st != null && i < st.length(); i++) {
                     JSONObject s = st.optJSONObject(i);
+                    if (!s.optBoolean("valid", true)) continue;
                     c.addRow(new Object[]{s.optString("file"), s.optString("emoji", "😀"), "Figurinha"});
                 }
             }
@@ -86,7 +92,7 @@ public class StickerContentProvider extends ContentProvider {
         if (matcher.match(uri) != ASSET) throw new FileNotFoundException(uri.toString());
         List<String> seg = uri.getPathSegments();
         String id = seg.get(seg.size() - 2), name = seg.get(seg.size() - 1);
-        if (name.contains("/") || name.contains("..")) throw new FileNotFoundException(name);
+        if (PackStore.LOOSE.equals(id) || name.contains("/") || name.contains("..")) throw new FileNotFoundException(name);
         File f = new File(PackStore.dir(getContext(), id), name);
         if (!f.exists()) throw new FileNotFoundException(f.getName());
         ParcelFileDescriptor pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
