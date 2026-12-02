@@ -2,8 +2,6 @@ package br.davi.figurinhas;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
@@ -44,23 +42,18 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final int REQ_PICK = 10, REQ_WHATSAPP = 20, REQ_IMPORT = 30, REQ_TREE = 40;
+    private static final int REQ_PICK = 10, REQ_WHATSAPP = 20, REQ_TREE = 40;
     private static final long MAX_SHARED_VIDEO = 200L * 1024 * 1024;
     private static final int MAX_IMPORT_FILE = 8 * 1024 * 1024;
     /** A página é servida por este endereço fictício (nada sai para a internet). */
@@ -72,15 +65,11 @@ public class MainActivity extends Activity {
     private boolean pageReady;
 
     // Conteúdo recebido por "Compartilhar"
-    private String sharedKind = "";      // "image" | "video" | "files" | "link" | ""
+    private String sharedKind = "";      // "image" | "video" | "files" | ""
     private String sharedImage;          // data URL
     private String sharedVideoMime = "video/mp4";
     private File sharedVideoFile;
     private final List<Uri> sharedUris = new ArrayList<>();
-    private String sharedText = "";
-
-    // Importação
-    private String importDest = PackStore.LOOSE;
 
     // Recorte automático
     private SubjectSegmenter segmenter;
@@ -195,12 +184,7 @@ public class MainActivity extends Activity {
         if (!Intent.ACTION_SEND.equals(act)) return;
         String type = i.getType();
         Uri uri = i.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null) {
-            String txt = i.getStringExtra(Intent.EXTRA_TEXT);
-            if (txt != null && txt.toLowerCase().contains("sticker.ly")) { sharedText = txt; sharedKind = "link"; }
-            else if (txt != null) Toast.makeText(this, "Só links do Sticker.ly podem ser importados", Toast.LENGTH_LONG).show();
-            return;
-        }
+        if (uri == null) return;
         if (type == null) type = getContentResolver().getType(uri);
         if (type != null && type.startsWith("video/")) handleSharedVideo(uri, type);
         else if ("image/webp".equals(type)) {
@@ -267,15 +251,6 @@ public class MainActivity extends Activity {
                 fileCallback.onReceiveValue(u == null ? null : new Uri[]{u});
                 fileCallback = null;
             }
-        } else if (req == REQ_IMPORT) {
-            List<Uri> us = new ArrayList<>();
-            if (res == RESULT_OK && data != null) {
-                ClipData cd = data.getClipData();
-                if (cd != null) for (int k = 0; k < cd.getItemCount(); k++) us.add(cd.getItemAt(k).getUri());
-                else if (data.getData() != null) us.add(data.getData());
-            }
-            if (us.isEmpty()) { reply("import", true, cancelado()); return; }
-            importarUris(us, importDest);
         } else if (req == REQ_TREE) {
             Uri u = (res == RESULT_OK && data != null) ? data.getData() : null;
             if (u == null) { reply("tree", true, cancelado()); return; }
@@ -348,21 +323,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs() { return getSharedPreferences("cfg", MODE_PRIVATE); }
 
-    /* ===================== Importar arquivos avulsos ===================== */
-
-    private void escolherArquivosImport(String dest) {
-        importDest = dest == null || dest.isEmpty() ? PackStore.LOOSE : dest;
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("image/*");
-        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        try {
-            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", WA_STICKERS));
-        } catch (Exception ignored) { }
-        try { startActivityForResult(i, REQ_IMPORT); }
-        catch (ActivityNotFoundException e) { reply("import", false, "Não encontrei o seletor de arquivos"); }
-    }
+    /* ===================== Importar arquivos (usado pelo Compartilhar) ===================== */
 
     private byte[] lerUri(Uri u) throws Exception {
         try (InputStream in = getContentResolver().openInputStream(u)) {
@@ -518,213 +479,6 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /* ===================== Importar do Sticker.ly ===================== */
-
-    private static final String UA_APP = "androidapp.stickerly/3.17.0 (SM-A536E; U; Android 34; pt-BR; br;)";
-    private static final String UA_WEB = "Mozilla/5.0 (Linux; Android 14; SM-A536E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-
-    private static class PacoteSL {
-        String nome = "Sticker.ly", autor = "Sticker.ly";
-        final LinkedHashSet<String> urls = new LinkedHashSet<>();
-    }
-
-    private static String idDoLink(String link) {
-        if (link == null) return null;
-        String s = link.trim();
-        Matcher m = Pattern.compile("sticker\\.ly/s/([A-Za-z0-9]+)", Pattern.CASE_INSENSITIVE).matcher(s);
-        if (m.find()) return m.group(1);
-        if (s.matches("[A-Za-z0-9]{4,16}")) return s;
-        return null;
-    }
-
-    private static byte[] httpGet(String url, String ua, int max) throws Exception {
-        String atual = url;
-        for (int salto = 0; salto < 6; salto++) {
-            HttpURLConnection c = (HttpURLConnection) new URL(atual).openConnection();
-            c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(20000);
-            c.setRequestProperty("User-Agent", ua);
-            c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9");
-            int code = c.getResponseCode();
-            if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
-                atual = new URL(new URL(atual), c.getHeaderField("Location")).toString();
-                c.disconnect();
-                if (!atual.startsWith("http")) throw new Exception("redireciona para o app (" + atual + ")");
-                continue;
-            }
-            if (code != 200) { c.disconnect(); throw new Exception("HTTP " + code); }
-            try (InputStream in = c.getInputStream()) {
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[64 * 1024];
-                int n, total = 0;
-                while ((n = in.read(buf)) > 0) {
-                    total += n;
-                    if (total > max) throw new Exception("resposta grande demais");
-                    bo.write(buf, 0, n);
-                }
-                return bo.toByteArray();
-            } finally { c.disconnect(); }
-        }
-        throw new Exception("redirecionamentos demais");
-    }
-
-    private static String trecho(String s) {
-        s = s.replaceAll("\\s+", " ").trim();
-        return s.length() > 220 ? s.substring(0, 220) + "…" : s;
-    }
-
-    /** Lê a resposta da API em qualquer um dos formatos conhecidos. */
-    private static void lerJsonPacote(JSONObject j, PacoteSL p) {
-        JSONObject r = j.optJSONObject("result");
-        if (r == null) r = j.optJSONObject("data");
-        if (r == null) r = j;
-        if (r.optJSONObject("stickerPack") != null) r = r.optJSONObject("stickerPack");
-        if (r.optJSONObject("pack") != null) r = r.optJSONObject("pack");
-        String prefixo = r.optString("resourceUrlPrefix", "");
-        if (!r.optString("name").isEmpty()) p.nome = r.optString("name");
-        Object autor = r.opt("authorName");
-        if (autor instanceof String && !((String) autor).isEmpty()) p.autor = (String) autor;
-        else if (r.optJSONObject("user") != null && !r.optJSONObject("user").optString("displayName").isEmpty())
-            p.autor = r.optJSONObject("user").optString("displayName");
-        for (String chave : new String[]{"stickers", "resourceFiles", "resources", "stickerList"}) {
-            JSONArray arr = r.optJSONArray(chave);
-            if (arr == null) continue;
-            for (int i = 0; i < arr.length(); i++) {
-                Object o = arr.opt(i);
-                String f = null;
-                if (o instanceof String) f = (String) o;
-                else if (o instanceof JSONObject) {
-                    JSONObject s = (JSONObject) o;
-                    for (String k : new String[]{"fileName", "resourceUrl", "url", "imageUrl", "resourceFile"})
-                        if (!s.optString(k).isEmpty()) { f = s.optString(k); break; }
-                }
-                if (f == null || f.isEmpty()) continue;
-                if (f.startsWith("http")) p.urls.add(f);
-                else if (!prefixo.isEmpty()) p.urls.add(prefixo + f);
-            }
-            if (!p.urls.isEmpty()) return;
-        }
-    }
-
-    /** Plano B: lê a página do link (sticker.ly/s/...) e procura as figurinhas nela. */
-    private static void lerPaginaPacote(String html, PacoteSL p) {
-        String h = html.replace("\\u002F", "/").replace("\\/", "/").replace("&amp;", "&");
-        Matcher mt = Pattern.compile("<meta[^>]+property=\"og:title\"[^>]+content=\"([^\"]+)\"").matcher(h);
-        if (mt.find()) p.nome = mt.group(1).replaceAll("\\s*[|\\-–]\\s*Sticker\\.ly.*$", "").trim();
-        Matcher mp = Pattern.compile("\"resourceUrlPrefix\"\\s*:\\s*\"([^\"]+)\"").matcher(h);
-        Matcher mf = Pattern.compile("\"resourceFiles\"\\s*:\\s*\\[([^\\]]*)\\]").matcher(h);
-        if (mp.find() && mf.find()) {
-            Matcher it = Pattern.compile("\"([^\"]+)\"").matcher(mf.group(1));
-            while (it.find()) p.urls.add(it.group(1).startsWith("http") ? it.group(1) : mp.group(1) + it.group(1));
-            if (!p.urls.isEmpty()) return;
-        }
-        Matcher mu = Pattern.compile("https?://[^\"'\\s<>()]+?\\.(?:webp|png)(?:\\?[^\"'\\s<>()]*)?").matcher(h);
-        List<String> todas = new ArrayList<>();
-        while (mu.find()) {
-            String u = mu.group();
-            String lu = u.toLowerCase();
-            if (!lu.contains("sticker") || lu.contains("tray") || lu.contains("profile") || lu.contains("logo")
-                    || lu.contains("/static/") || lu.contains("banner")) continue;
-            todas.add(u);
-        }
-        boolean temPack = false;
-        for (String u : todas) if (u.contains("/sticker_pack/")) temPack = true;
-        for (String u : todas) if (!temPack || u.contains("/sticker_pack/")) p.urls.add(u);
-    }
-
-    private static PacoteSL buscarPacoteStickerly(String id, StringBuilder diag) {
-        PacoteSL p = new PacoteSL();
-        LinkedHashSet<String> ids = new LinkedHashSet<>();
-        ids.add(id.toUpperCase());
-        ids.add(id);
-        for (String i : ids) {
-            String[] urls = {
-                    "https://api.sticker.ly/v4/stickerPack/" + i + "?needRelation=true",
-                    "https://api.sticker.ly/v3.1/stickerPack/" + i,
-                    "http://api.sticker.ly/v3.1/stickerPack/" + i,
-            };
-            for (String u : urls) {
-                String rotulo = u.replaceAll("^https?://api\\.sticker\\.ly/", "").replaceAll("\\?.*$", "");
-                try {
-                    String txt = new String(httpGet(u, UA_APP, 2 * 1024 * 1024), StandardCharsets.UTF_8);
-                    try { lerJsonPacote(new JSONObject(txt), p); }
-                    catch (Exception e) { diag.append("• ").append(rotulo).append(": resposta não é JSON: ").append(trecho(txt)).append('\n'); continue; }
-                    if (!p.urls.isEmpty()) return p;
-                    diag.append("• ").append(rotulo).append(": sem figurinhas na resposta: ").append(trecho(txt)).append('\n');
-                } catch (Exception e) { diag.append("• ").append(rotulo).append(": ").append(e.getMessage()).append('\n'); }
-            }
-        }
-        // Plano B: a página do link
-        for (String pagina : new String[]{"https://sticker.ly/s/" + id, "https://sticker.ly/s/" + id.toUpperCase()}) {
-            try {
-                String html = new String(httpGet(pagina, UA_WEB, 3 * 1024 * 1024), StandardCharsets.UTF_8);
-                lerPaginaPacote(html, p);
-                if (!p.urls.isEmpty()) return p;
-                diag.append("• página: sem figurinhas: ").append(trecho(html.replaceAll("<[^>]+>", " "))).append('\n');
-            } catch (Exception e) { diag.append("• página: ").append(e.getMessage()).append('\n'); }
-            if (id.equals(id.toUpperCase())) break;
-        }
-        return p;
-    }
-
-    private void importarStickerly(String link, String modo) {
-        new Thread(() -> {
-            StringBuilder diag = new StringBuilder();
-            try {
-                String id = idDoLink(link);
-                if (id == null) throw new Exception("Link inválido. Use o link de compartilhar do pacote (sticker.ly/s/…)");
-                diag.append("ID: ").append(id).append('\n');
-                progress("Procurando o pacote…");
-                PacoteSL pk = buscarPacoteStickerly(id, diag);
-                if (pk.urls.isEmpty()) throw new Exception("Não encontrei as figurinhas desse pacote no Sticker.ly.");
-
-                List<String> urls = new ArrayList<>(pk.urls);
-                List<byte[]> arquivos = new ArrayList<>();
-                int falhas = 0;
-                for (int k = 0; k < urls.size(); k++) {
-                    progress("Baixando " + (k + 1) + " de " + urls.size());
-                    try { arquivos.add(httpGet(urls.get(k), UA_APP, MAX_IMPORT_FILE)); }
-                    catch (Exception e) {
-                        try { arquivos.add(httpGet(urls.get(k), UA_WEB, MAX_IMPORT_FILE)); }
-                        catch (Exception e2) { falhas++; diag.append("• download: ").append(e2.getMessage()).append('\n'); }
-                    }
-                }
-                if (arquivos.isEmpty()) throw new Exception("Achei o pacote, mas não consegui baixar as figurinhas.");
-
-                Resumo r = new Resumo();
-                r.total = urls.size();
-                r.falhas = falhas;
-                String destino = PackStore.LOOSE;
-                int paraSoltas = 0;
-
-                if ("pacote".equals(modo)) {
-                    int anim = 0;
-                    for (byte[] b : arquivos) { PackStore.WebpInfo i = PackStore.inspect(b); if (i != null && i.animated) anim++; }
-                    boolean animado = anim * 2 > arquivos.size();
-                    destino = PackStore.create(this, pk.nome, pk.autor, animado);
-                    for (int k = 0; k < arquivos.size(); k++) {
-                        progress("Salvando " + (k + 1) + " de " + arquivos.size());
-                        try { r.conta(PackStore.importBytes(this, destino, arquivos.get(k))); }
-                        catch (Exception e) {
-                            try { r.conta(PackStore.importBytes(this, PackStore.LOOSE, arquivos.get(k))); paraSoltas++; }
-                            catch (Exception e2) { r.falhas++; r.ultimoErro = String.valueOf(e2.getMessage()); }
-                        }
-                    }
-                } else {
-                    for (int k = 0; k < arquivos.size(); k++) {
-                        progress("Salvando " + (k + 1) + " de " + arquivos.size());
-                        try { r.conta(PackStore.importBytes(this, PackStore.LOOSE, arquivos.get(k))); }
-                        catch (Exception e) { r.falhas++; r.ultimoErro = String.valueOf(e.getMessage()); }
-                    }
-                }
-                reply("stickerly", true, r.json(destino).put("nome", pk.nome).put("paraSoltas", paraSoltas));
-            } catch (Exception e) {
-                reply("stickerly", false, e.getMessage() + "\n\nDetalhes:\n" + diag);
-            }
-        }).start();
-    }
-
     /* ===================== Recorte automático (ML Kit) ===================== */
 
     private SubjectSegmenter seg() {
@@ -870,10 +624,7 @@ public class MainActivity extends Activity {
             try { PackStore.setTray(MainActivity.this, id, file); return ok(null); } catch (Exception e) { return fail(e); }
         }
 
-        // ----- importação (assíncrona: responde em window.onNative) -----
-        @JavascriptInterface public void importFiles(String dest) {
-            runOnUiThread(() -> escolherArquivosImport(dest));
-        }
+        // ----- importação do Compartilhar (assíncrona: responde em window.onNative) -----
         @JavascriptInterface public void importShared() {
             List<Uri> us = new ArrayList<>(sharedUris);
             sharedUris.clear();
@@ -881,7 +632,6 @@ public class MainActivity extends Activity {
             if (us.isEmpty()) { reply("import", true, cancelado()); return; }
             importarUris(us, PackStore.LOOSE);
         }
-        @JavascriptInterface public void importStickerly(String link, String modo) { importarStickerly(link, modo); }
 
         // ----- pasta do WhatsApp -----
         @JavascriptInterface public String waFolderState() { return waTree() != null ? "ok" : "none"; }
@@ -895,7 +645,6 @@ public class MainActivity extends Activity {
         // ----- compartilhado -----
         @JavascriptInterface public String sharedKind() { return sharedKind; }
         @JavascriptInterface public int sharedCount() { return sharedUris.size(); }
-        @JavascriptInterface public String takeSharedText() { String t = sharedText; sharedText = ""; sharedKind = ""; return t; }
         @JavascriptInterface public String takeSharedImage() {
             String s = sharedImage; sharedImage = null; sharedKind = ""; return s == null ? "" : s;
         }
@@ -916,7 +665,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void clearShared() {
             sharedKind = "";
             sharedImage = null;
-            sharedText = "";
             sharedUris.clear();
             if (sharedVideoFile != null) { sharedVideoFile.delete(); sharedVideoFile = null; }
         }
@@ -927,13 +675,6 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void addToWhatsApp(String id) {
             runOnUiThread(() -> MainActivity.this.addToWhatsApp(id));
-        }
-        @JavascriptInterface public void copy(String txt) {
-            runOnUiThread(() -> {
-                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Figurinhas", txt));
-                Toast.makeText(MainActivity.this, "Copiado", Toast.LENGTH_SHORT).show();
-            });
         }
         @JavascriptInterface public void toast(String msg) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show());
