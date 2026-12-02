@@ -18,7 +18,8 @@
   button.perigo{background:var(--perigo)}
   button.destaque{background:linear-gradient(90deg,#128C7E,#25D366);width:100%}
   button:disabled{opacity:.45}
-  input,select{font:inherit;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;width:100%;background:#fff;color:var(--txt)}
+  input,select,textarea{font:inherit;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;width:100%;background:#fff;color:var(--txt)}
+  textarea{font-size:12px;font-family:monospace;height:140px;resize:none}
   .tela{display:none;flex-direction:column;height:100%}
   .tela.ativa{display:flex}
   header{background:var(--verde);color:#fff;display:flex;align-items:center;gap:4px;padding:12px 8px;min-height:56px}
@@ -29,6 +30,9 @@
   .rodape{padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;background:var(--card);border-top:1px solid var(--borda)}
   .rodape button{flex:1;padding:12px 8px}
   .rodape[hidden]{display:none}
+  .barra{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--borda)}
+  .barra button{padding:7px 10px;font-size:13px;background:#e7ecef;color:var(--txt)}
+  .barra button.on{background:var(--verde2);color:#fff}
 
   /* Home */
   .pacote{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
@@ -44,17 +48,20 @@
   .vazio{text-align:center;color:var(--sub);padding:32px 16px}
   .vazio .big{font-size:56px}
 
-  /* Pack */
+  /* Grades */
   .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+  .grade.pasta{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}
   .grade .fig{aspect-ratio:1;background:var(--card);border-radius:12px;display:flex;align-items:center;justify-content:center;position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .grade .fig img{width:88%;height:88%;object-fit:contain;pointer-events:none}
   .grade .fig .b{position:absolute;bottom:4px;right:4px;font-size:10px;font-weight:700;background:rgba(0,0,0,.55);color:#fff;border-radius:5px;padding:1px 4px}
   .grade .fig .b.ruim{background:#e37400}
+  .grade .fig .b.ok{background:var(--verde2)}
   .grade .fig .ck{position:absolute;top:5px;left:5px;width:22px;height:22px;border-radius:50%;border:2px solid #b9c3c9;background:#fff;display:none;align-items:center;justify-content:center;font-size:13px;color:#fff}
   .selecionando .grade .fig .ck{display:flex}
   .grade .fig.sel{outline:3px solid var(--claro);outline-offset:-3px}
   .grade .fig.sel .ck{background:var(--claro);border-color:var(--claro)}
   .grade .add{border:2px dashed #b9c3c9;background:transparent;color:var(--sub);font-size:34px}
+  .grade .dia{grid-column:1/-1;font-size:13px;font-weight:600;color:var(--sub);margin:10px 2px 0}
   .dica{color:var(--sub);font-size:14px;margin:4px 2px 12px}
 
   /* Editor */
@@ -135,14 +142,32 @@
   </div>
   <div class="rodape" id="rodNormal"><button id="btWhats">Adicionar ao WhatsApp</button></div>
   <div class="rodape" id="rodSoltas" hidden>
-    <button class="sec" id="btImpWebp">📥 Importar .webp</button>
-    <button class="sec" id="btImpLink">🔗 Link Sticker.ly</button>
+    <button id="btImpSoltas">📥 Importar figurinhas</button>
   </div>
   <div class="rodape" id="rodSel" hidden>
     <button id="btSelMover">Mover</button>
     <button class="sec" id="btSelCopiar">Copiar</button>
     <button class="perigo" id="btSelExcluir">Excluir</button>
   </div>
+</section>
+
+<!-- ===================== PASTA DO WHATSAPP ===================== -->
+<section id="telaPasta" class="tela selecionando">
+  <header>
+    <button id="btVoltarPasta" aria-label="Voltar">←</button>
+    <h1 id="tituloPasta">Pasta do WhatsApp</h1>
+    <button id="btPastaTudo" class="txt">Tudo</button>
+    <button id="btPastaMenu" aria-label="Opções">⋮</button>
+  </header>
+  <div class="barra">
+    <button id="btPastaOcultar" class="on">Ocultar já importadas</button>
+    <button id="btPastaOrdem">↓ Mais recentes</button>
+  </div>
+  <div class="conteudo" id="rolaPasta">
+    <div class="dica" id="infoPasta"></div>
+    <div class="grade pasta" id="gradePasta"></div>
+  </div>
+  <div class="rodape"><button id="btImpPasta" disabled>Selecione figurinhas</button></div>
 </section>
 
 <!-- ===================== EDITOR ===================== -->
@@ -310,7 +335,7 @@ function carregando(on, txt = "Processando…", sub = ""){
 }
 
 /* ======================= Navegação ======================= */
-let telaAtual = "Home", pacoteAtual = null, pacoteAnimado = false;
+let telaAtual = "Home", pacoteAtual = null, pacoteAnimado = false, voltarDaPasta = "Home";
 function mostrar(t){
   $$(".tela").forEach(e => e.classList.remove("ativa"));
   $("#tela" + t).classList.add("ativa");
@@ -320,6 +345,7 @@ window.goBack = function(){
   if($("#carregando").classList.contains("on")) return true;
   if($("#veu").classList.contains("on")){ fecharFolha(null); return true; }
   if(telaAtual === "Editor"){ sairEditor(); abrirPacote(pacoteAtual); return true; }
+  if(telaAtual === "Pasta"){ sairPasta(); return true; }
   if(telaAtual === "Pacote" && selecao){ sairSelecao(); return true; }
   if(telaAtual === "Pacote"){ abrirHome(); return true; }
   return false;
@@ -363,6 +389,19 @@ function opcoes(titulo, itens, texto = ""){
         return `<button data-i="${i}" ${o.off ? "disabled" : ""}>${esc(o.txt)}${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</button>`; }).join("") + `</div>`,
     f => f.querySelectorAll(".lista button").forEach(b => b.onclick = () => fecharFolha(+b.dataset.i)));
 }
+function erroComDetalhes(titulo, msg){
+  const [principal, ...resto] = String(msg).split("\n\nDetalhes:\n");
+  const det = resto.join("\n").trim();
+  return folha(`<h2>${esc(titulo)}</h2><p>${esc(principal)}</p>
+    ${det ? `<label class="aviso">Detalhes técnicos (copie e mande pro Copilot se quiser que ele ajuste):</label>
+    <textarea readonly id="txtDet">${esc(det)}</textarea>` : ""}
+    <div class="acoes">${det ? `<button class="sec" data-a="c">Copiar detalhes</button>` : ""}<button data-a="ok">OK</button></div>`,
+    f => {
+      f.querySelector('[data-a="ok"]').onclick = () => fecharFolha(null);
+      const c = f.querySelector('[data-a="c"]');
+      if(c) c.onclick = () => { if(window.Android && Android.copy) Android.copy(det); };
+    });
+}
 
 /* ======================= HOME ======================= */
 function abrirHome(){
@@ -393,7 +432,6 @@ function abrirHome(){
   el.querySelectorAll(".pacote").forEach(d => d.onclick = () => abrirPacote(d.dataset.id));
 }
 
-/** tipoFixo: undefined = usuário escolhe; true/false = já definido. */
 function novoPacote(tipoFixo, nomeSugerido = ""){
   let animado = tipoFixo === true;
   const escolha = tipoFixo === undefined ? `
@@ -423,17 +461,21 @@ function novoPacote(tipoFixo, nomeSugerido = ""){
   });
 }
 $("#btNovoPacote").onclick = async () => { const id = await novoPacote(); if(id) abrirPacote(id); };
-$("#btImportarHome").onclick = async () => {
+
+async function menuImportar(){
   const i = await opcoes("Importar figurinhas", [
-    { txt:"📥 Arquivos .webp do celular", sub:"Vão para as Figurinhas soltas. Dica: a pasta do WhatsApp guarda as figurinhas que você já enviou ou recebeu." },
+    { txt:"📂 Pasta de figurinhas do WhatsApp", sub:"Mostra todas, das mais recentes para as mais antigas, e você marca quais quer" },
     { txt:"🔗 Link de pacote do Sticker.ly", sub:"Baixa o pacote inteiro, com nome e autor" },
+    { txt:"📥 Escolher arquivos", sub:"Pelo seletor de arquivos do Android" },
     "Cancelar"]);
-  if(i === 0) importarWebp();
+  if(i === 0) abrirPasta();
   if(i === 1) importarLink();
-};
+  if(i === 2) importarArquivos();
+}
+$("#btImportarHome").onclick = () => menuImportar();
 
 /* ======================= PACOTE ======================= */
-let pacoteDados = null, selecao = null;   // selecao: Set de arquivos (modo seleção) ou null
+let pacoteDados = null, selecao = null;
 const ehSoltas = () => !!(pacoteDados && pacoteDados.loose);
 
 function abrirPacote(id){
@@ -459,7 +501,7 @@ function renderPacote(){
 
   if(solta){
     $("#dicaPacote").textContent = `${plural(n, "figurinha", "figurinhas")} · Pasta só para organizar: não vai para o WhatsApp e não tem limite. ` +
-      (n ? "Toque numa figurinha para mover ou copiar para um pacote." : "Importe arquivos .webp ou um link do Sticker.ly.");
+      (n ? "Toque numa figurinha para mover ou copiar para um pacote." : "Importe da pasta do WhatsApp ou de um link do Sticker.ly.");
   } else {
     $("#dicaPacote").textContent = (n < 3
       ? `${n}/30 · Faltam ${3-n} para poder enviar ao WhatsApp (mínimo 3).`
@@ -516,7 +558,6 @@ async function excluirFigurinhas(files){
   abrirPacote(pacoteAtual);
 }
 
-/** Escolhe o destino respeitando as regras do WhatsApp e move/copia. */
 async function moverOuCopiar(files, copiar){
   if(!files.length) return;
   const sts = pacoteDados.stickers.filter(s => files.includes(s.file));
@@ -553,8 +594,7 @@ async function moverOuCopiar(files, copiar){
 
 $("#btVoltarPacote").onclick = () => { if(selecao) sairSelecao(); else abrirHome(); };
 $("#btWhats").onclick = () => { if(window.Android) Android.addToWhatsApp(pacoteAtual); };
-$("#btImpWebp").onclick = () => importarWebp();
-$("#btImpLink").onclick = () => importarLink();
+$("#btImpSoltas").onclick = () => menuImportar();
 $("#btMenuPacote").onclick = async () => {
   const i = await opcoes(pacoteDados.name, ["Renomear pacote", "Excluir pacote", "Cancelar"]);
   if(i === 0){
@@ -576,16 +616,151 @@ $("#btMenuPacote").onclick = async () => {
   }
 };
 
-/* ======================= IMPORTAR ======================= */
+/* ======================= PASTA DO WHATSAPP ======================= */
+const pasta = { itens:[], sel:new Set(), ocultar:true, recentes:true, mostrados:0, diaAnt:"", ultimo:-1, lista:[] };
+
+async function permitirPasta(){
+  const ok = await confirmar("Permitir acesso à pasta",
+    "O Android vai abrir a pasta “WhatsApp Stickers”. Toque em “Usar esta pasta” e depois em “Permitir”. Isso só é pedido uma vez. " +
+    "Se abrir em outro lugar, o caminho é: Android › media › com.whatsapp › WhatsApp › Media › WhatsApp Stickers.", "Continuar", false);
+  if(!ok) return false;
+  try { const r = await A.async("pickWaFolder"); return !(r && r.cancel); }
+  catch(e){ A.toast(e.message); return false; }
+}
+async function abrirPasta(){
+  if(Android.waFolderState() !== "ok" && !(await permitirPasta())) return;
+  carregando(true, "Lendo a pasta do WhatsApp…");
+  try { pasta.itens = await A.async("listWaFolder"); }
+  catch(e){
+    carregando(false);
+    if(e.message === "SEM_ACESSO"){ if(await permitirPasta()) abrirPasta(); }
+    else A.toast(e.message);
+    return;
+  }
+  carregando(false);
+  if(!pasta.itens.length){
+    const i = await opcoes("Nenhuma figurinha nessa pasta", ["📂 Escolher outra pasta", "Cancelar"],
+      "A pasta escolhida não tem arquivos .webp. Confira se é a “WhatsApp Stickers”.");
+    if(i === 0 && await permitirPasta()) abrirPasta();
+    return;
+  }
+  if(telaAtual !== "Pasta") voltarDaPasta = telaAtual === "Pacote" ? pacoteAtual : "Home";
+  pasta.sel = new Set(); pasta.ultimo = -1;
+  mostrar("Pasta");
+  renderPasta();
+}
+function sairPasta(){ if(voltarDaPasta === "Home") abrirHome(); else abrirPacote(voltarDaPasta); }
+$("#btVoltarPasta").onclick = () => sairPasta();
+
+function rotuloDia(t){
+  if(!t) return "Sem data";
+  const d = new Date(t), hoje = new Date();
+  const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dif = Math.round((dia(hoje) - dia(d)) / 86400000);
+  if(dif === 0) return "Hoje";
+  if(dif === 1) return "Ontem";
+  return d.toLocaleDateString("pt-BR", { day:"numeric", month:"short", year:"numeric" });
+}
+function renderPasta(){
+  let l = pasta.itens.filter(i => !(pasta.ocultar && i.imp));
+  if(!pasta.recentes) l = l.slice().reverse();
+  pasta.lista = l;
+  const ocultas = pasta.itens.length - l.length;
+  $("#infoPasta").textContent = `${plural(l.length, "figurinha", "figurinhas")}` +
+    (pasta.ocultar && ocultas ? ` · ${ocultas} já importada${ocultas > 1 ? "s" : ""} oculta${ocultas > 1 ? "s" : ""}` : "") +
+    " · Toque para marcar. Segure para marcar tudo entre a última marcada e esta.";
+  $("#btPastaOcultar").classList.toggle("on", pasta.ocultar);
+  $("#btPastaOrdem").textContent = pasta.recentes ? "↓ Mais recentes" : "↑ Mais antigas";
+  $("#gradePasta").innerHTML = ""; pasta.mostrados = 0; pasta.diaAnt = "";
+  $("#rolaPasta").scrollTop = 0;
+  maisPasta();
+  atualizarSelPasta();
+}
+function maisPasta(){
+  const l = pasta.lista, fim = Math.min(l.length, pasta.mostrados + 120);
+  let h = "";
+  for(let i = pasta.mostrados; i < fim; i++){
+    const it = l[i], d = rotuloDia(it.t);
+    if(d !== pasta.diaAnt){ h += `<div class="dia">${esc(d)}</div>`; pasta.diaAnt = d; }
+    h += `<div class="fig ${pasta.sel.has(it.id) ? "sel" : ""}" data-i="${i}"><span class="ck">✓</span>` +
+         `<img src="${esc(it.src || "/wa/" + encodeURIComponent(it.id))}" loading="lazy" alt="">` +
+         `${it.imp ? '<span class="b ok">JÁ TEM</span>' : ""}</div>`;
+  }
+  $("#gradePasta").insertAdjacentHTML("beforeend", h);
+  pasta.mostrados = fim;
+}
+$("#rolaPasta").addEventListener("scroll", e => {
+  const el = e.target;
+  if(el.scrollTop + el.clientHeight > el.scrollHeight - 600 && pasta.mostrados < pasta.lista.length) maisPasta();
+});
+function atualizarSelPasta(){
+  const n = pasta.sel.size;
+  $("#tituloPasta").textContent = n ? plural(n, "selecionada", "selecionadas") : "Pasta do WhatsApp";
+  $("#btImpPasta").disabled = !n;
+  $("#btImpPasta").textContent = n ? `Importar ${n} para as soltas` : "Selecione figurinhas";
+  $("#btPastaTudo").textContent = n && n === pasta.lista.length ? "Nenhuma" : "Tudo";
+}
+function marcarPasta(i, valor){
+  const it = pasta.lista[i]; if(!it) return;
+  if(valor) pasta.sel.add(it.id); else pasta.sel.delete(it.id);
+  const el = $(`#gradePasta .fig[data-i="${i}"]`); if(el) el.classList.toggle("sel", valor);
+}
+$("#gradePasta").addEventListener("click", e => {
+  const f = e.target.closest(".fig"); if(!f) return;
+  const i = +f.dataset.i, it = pasta.lista[i];
+  marcarPasta(i, !pasta.sel.has(it.id));
+  pasta.ultimo = i;
+  atualizarSelPasta();
+});
+$("#gradePasta").addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const f = e.target.closest(".fig"); if(!f) return;
+  const i = +f.dataset.i;
+  if(pasta.ultimo < 0){ marcarPasta(i, true); pasta.ultimo = i; atualizarSelPasta(); return; }
+  const [a, b] = [Math.min(pasta.ultimo, i), Math.max(pasta.ultimo, i)];
+  for(let k = a; k <= b; k++) marcarPasta(k, true);
+  pasta.ultimo = i;
+  atualizarSelPasta();
+  A.toast(plural(b - a + 1, "figurinha marcada", "figurinhas marcadas"));
+});
+$("#btPastaTudo").onclick = () => {
+  const todas = pasta.sel.size === pasta.lista.length;
+  pasta.sel = todas ? new Set() : new Set(pasta.lista.map(i => i.id));
+  $$("#gradePasta .fig").forEach(f => f.classList.toggle("sel", !todas));
+  atualizarSelPasta();
+};
+$("#btPastaOcultar").onclick = () => { pasta.ocultar = !pasta.ocultar; renderPasta(); };
+$("#btPastaOrdem").onclick = () => { pasta.recentes = !pasta.recentes; renderPasta(); };
+$("#btPastaMenu").onclick = async () => {
+  const i = await opcoes("Pasta do WhatsApp", ["📂 Escolher outra pasta", "🔄 Recarregar", "Cancelar"]);
+  if(i === 0 && await permitirPasta()) abrirPasta();
+  if(i === 1) abrirPasta();
+};
+$("#btImpPasta").onclick = async () => {
+  const itens = pasta.itens.filter(i => pasta.sel.has(i.id)).map(i => ({ id:i.id, n:i.n, s:i.s }));
+  if(!itens.length) return;
+  carregando(true, "Importando para as soltas…", "");
+  try {
+    const r = await A.async("importWa", JSON.stringify(itens));
+    carregando(false);
+    const marcados = new Set(r.marcados || []);
+    pasta.itens.forEach(i => { if(marcados.has(i.id)) i.imp = true; });
+    pasta.sel = new Set(); pasta.ultimo = -1;
+    renderPasta();
+    A.toast(resumoImport(r) + ". Elas estão em Figurinhas soltas.");
+  } catch(e){ carregando(false); A.toast("Erro: " + e.message); }
+};
+
+/* ======================= IMPORTAR (arquivos e link) ======================= */
 function resumoImport(r){
   const partes = [`${plural(r.importadas, "figurinha importada", "figurinhas importadas")}`];
   if(r.animadas) partes.push(`${r.animadas} animada${r.animadas > 1 ? "s" : ""}`);
-  if(r.repetidas) partes.push(`${r.repetidas} repetida${r.repetidas > 1 ? "s" : ""} ignorada${r.repetidas > 1 ? "s" : ""}`);
+  if(r.repetidas) partes.push(`${r.repetidas} já estava${r.repetidas > 1 ? "m" : ""} nas soltas`);
   if(r.invalidas) partes.push(`${r.invalidas} fora do padrão (⚠)`);
   if(r.falhas) partes.push(`${r.falhas} com erro${r.erro ? ": " + r.erro : ""}`);
   return partes.join(" · ");
 }
-async function importarWebp(){
+async function importarArquivos(){
   carregando(true, "Importando…", "Escolha uma ou várias figurinhas");
   try {
     const r = await A.async("importFiles", SOLTAS);
@@ -623,7 +798,7 @@ async function importarLink(prefill = ""){
     if(d.paraSoltas) msg += ` · ${d.paraSoltas} foram para as soltas (não cabiam no pacote)`;
     A.toast(msg);
     abrirPacote(d.dest);
-  } catch(e){ carregando(false); A.toast(e.message); }
+  } catch(e){ carregando(false); erroComDetalhes("Não deu certo", e.message); }
 }
 
 /* ======================= Escolha de arquivo (editor) ======================= */
@@ -650,7 +825,6 @@ function carregarImagem(src){
   return new Promise(res => {
     const im = new Image();
     im.onload = () => {
-      // reduz fotos enormes para o editor ficar fluido
       const max = 1600, k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
       const c = document.createElement("canvas");
       c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
@@ -743,11 +917,11 @@ async function lerVideoCompartilhado(){
 const cv = $("#cv"), ctx = cv.getContext("2d");
 const S = 512;
 const CORES = ["#ffffff","#000000","#ffeb3b","#ff5252","#40c4ff","#69f0ae","#e040fb","#ff9800"];
-let ed = null;   // estado do editor
+let ed = null;
 let rafId = 0;
 
 function dims(){ return ed.tipo === "video" ? [ed.src.videoWidth, ed.src.videoHeight] : [ed.src.width, ed.src.height]; }
-function fonteImg(){ return ed.comp || ed.src; }   // foto com máscara aplicada (se houver)
+function fonteImg(){ return ed.comp || ed.src; }
 
 function abrirEditor(tipo, src){
   sairEditor();
@@ -912,7 +1086,6 @@ function setFormaSilenciosa(f){ ed.forma = f; $$("#formas button").forEach(b => 
 $$("#ferramentas button").forEach(b => b.onclick = () => setFerramenta(b.dataset.f));
 $("#tamPincel").addEventListener("input", e => { ed.pincel = +e.target.value; });
 
-// ponto do palco (0..512) -> coordenada na imagem original
 function paraImagem(p){
   const [w, h] = dims();
   let x = p[0] - ed.x, y = p[1] - ed.y;
@@ -1027,10 +1200,9 @@ function desenharFonte(c, img, alpha){
   c.drawImage(img, -w/2, -h/2, w, h);
   c.restore();
 }
-// Foto/quadro recortado + textos num canvas 512 (sem borda)
 function renderConteudo(c, edicao){
   c.clearRect(0, 0, S, S);
-  if(edicao && ed.mask && ed.ferramenta !== "mover") desenharFonte(c, ed.src, 0.22); // mostra o que foi apagado
+  if(edicao && ed.mask && ed.ferramenta !== "mover") desenharFonte(c, ed.src, 0.22);
   const camada = renderConteudo._c || (renderConteudo._c = Object.assign(document.createElement("canvas"), { width:S, height:S }));
   const lc = camada.getContext("2d");
   lc.clearRect(0, 0, S, S);
@@ -1065,8 +1237,6 @@ function caixaVisivel(cnv){
   return x1 < 0 ? null : { x:x0, y:y0, w:x1 - x0 + 1, h:y1 - y0 + 1 };
 }
 
-/** Figurinha final 512x512: enquadra no conteúdo, aplica borda e sombra.
-    caixaFixa: no vídeo, mesmo enquadramento em todos os quadros (sem tremer). */
 function renderFinal(caixaFixa){
   const base = document.createElement("canvas"); base.width = base.height = S;
   renderConteudo(base.getContext("2d"), false);
@@ -1180,7 +1350,7 @@ function iniciarGesto(){
       gesto = { tipo:"pinchTexto", d0:dist, tam0: ed.textos[ed.sel].tam };
     } else {
       if(gesto && gesto.tipo === "laco") ed.laco = [];
-      if(gesto && gesto.tipo === "pincel"){ // 2º dedo chegou logo: desfaz o toque do pincel
+      if(gesto && gesto.tipo === "pincel"){
         const h = ed.hist.pop(); ed.mask = h === undefined ? ed.mask : h; recompor();
       }
       if(ed.forma === "laco") ed.desenhando = ed.laco.length < 3;
@@ -1249,7 +1419,6 @@ cv.addEventListener("pointercancel", fimPonteiro);
    ============================================================ */
 const WebPAnim = {
   str(u, o, n){ let s = ""; for(let i = 0; i < n; i++) s += String.fromCharCode(u[o + i]); return s; },
-  /** devolve os chunks de imagem (ALPH, VP8 , VP8L) de um WebP estático */
   chunks(u){
     if(this.str(u, 0, 4) !== "RIFF" || this.str(u, 8, 4) !== "WEBP") throw new Error("Quadro não é WebP");
     const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out = [];
@@ -1273,20 +1442,19 @@ const WebPAnim = {
     for(let i = 0; i < 4; i++) c[i] = id.charCodeAt(i);
     this.u32(c, 4, payload.length); c.set(payload, 8); return c;
   },
-  /** quadros: [{chunks:[...], dur:ms}] */
   montar(quadros, W, H){
     const vp8x = new Uint8Array(10);
-    vp8x[0] = 0x10 | 0x02;               // alfa + animação
+    vp8x[0] = 0x10 | 0x02;
     this.u24(vp8x, 4, W - 1); this.u24(vp8x, 7, H - 1);
-    const anim = new Uint8Array(6);       // fundo transparente, loop infinito
+    const anim = new Uint8Array(6);
     const partes = [this.chunk("VP8X", vp8x), this.chunk("ANIM", anim)];
     for(const q of quadros){
       const dados = q.chunks.reduce((n, c) => n + c.length, 0);
       const p = new Uint8Array(16 + dados);
-      this.u24(p, 0, 0); this.u24(p, 3, 0);            // x/2, y/2
+      this.u24(p, 0, 0); this.u24(p, 3, 0);
       this.u24(p, 6, W - 1); this.u24(p, 9, H - 1);
-      this.u24(p, 12, Math.max(8, Math.round(q.dur)));  // duração (ms)
-      p[15] = 0x02;                                      // não mesclar (cada quadro substitui o anterior)
+      this.u24(p, 12, Math.max(8, Math.round(q.dur)));
+      p[15] = 0x02;
       let o = 16; for(const c of q.chunks){ p.set(c, o); o += c.length; }
       partes.push(this.chunk("ANMF", p));
     }
@@ -1330,7 +1498,7 @@ async function exportarVideo(){
       carregando(true, "Capturando quadros…", `${i + 1} de ${n}`);
       await buscarQuadro(v, ed.ini + i / FPS);
       const r = renderFinal(caixa);
-      if(!caixa && r.caixa) caixa = r.caixa;  // enquadramento único para todos os quadros
+      if(!caixa && r.caixa) caixa = r.caixa;
       quadros.push(r.cv);
       await pausa();
     }
@@ -1399,3 +1567,4 @@ abrirHome();
 </script>
 </body>
 </html>
+
