@@ -33,9 +33,9 @@ public class PackStore {
     public static final String TRAY = "tray.png";
     public static final String LOOSE = "soltas";
     public static final int MAX_STICKERS = 30;
-    private static final int MAX_STATIC = 100 * 1024;
-    private static final int MAX_ANIMATED = 500 * 1024;
     private static final int MAX_TRAY = 50 * 1024;
+    /** Versão da correção das figurinhas já guardadas (ver migrate). */
+    private static final int MIG = 6;
     private static int seq = 0;
 
     /* ===================== básico ===================== */
@@ -82,6 +82,7 @@ public class PackStore {
             p.put("created", 0);
             p.put("version", 1);
             p.put("loose", true);
+            p.put("mig", MIG);
             p.put("stickers", new JSONArray());
             write(c, LOOSE, p);
         } catch (Exception ignored) { }
@@ -126,6 +127,7 @@ public class PackStore {
         p.put("created", now);
         p.put("version", 1);
         p.put("animated", animated);
+        p.put("mig", MIG);
         p.put("stickers", new JSONArray());
         write(c, id, p);
         return id;
@@ -170,7 +172,8 @@ public class PackStore {
         Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
         if (bmp == null) throw new Exception("Imagem inválida");
         if (bmp.getWidth() != 512 || bmp.getHeight() != 512) bmp = Bitmap.createScaledBitmap(bmp, 512, 512, true);
-        return save(c, p, toWebp(bmp, MAX_STATIC), false, true, emoji, null);
+        byte[] webp = toWebp(bmp, WebpTool.MAX_STATIC);
+        return save(c, p, webp, false, null, infoDe(webp), emoji, null);
     }
 
     /** Figurinha animada: recebe o WebP animado pronto (montado no editor). */
@@ -179,13 +182,20 @@ public class PackStore {
         if (p == null) throw new Exception("Pacote não encontrado");
         checkFits(p, true, true, 1);
         byte[] webp = Base64.decode(stripPrefix(webpBase64), Base64.DEFAULT);
-        WebpInfo inf = inspect(webp);
-        if (inf == null || !inf.animated) throw new Exception("Arquivo animado inválido");
-        if (webp.length > MAX_ANIMATED) throw new Exception("Figurinha animada passou de 500 KB");
-        return save(c, p, webp, true, true, emoji, null);
+        WebpTool.Info inf = WebpTool.parse(webp);
+        if (inf == null || !inf.realAnimated()) throw new Exception("Arquivo animado inválido");
+        String problema = WebpTool.problemaAnimada(inf, webp.length);
+        if (problema != null) throw new Exception("Figurinha animada fora do padrão: " + problema);
+        return save(c, p, webp, true, null, WebpTool.describe(inf, webp.length), emoji, null);
     }
 
-    private static String save(Context c, JSONObject p, byte[] data, boolean animated, boolean valid, String emoji, String hash) throws Exception {
+    private static String infoDe(byte[] webp) {
+        WebpTool.Info i = WebpTool.parse(webp);
+        return i == null ? "" : WebpTool.describe(i, webp.length);
+    }
+
+    private static String save(Context c, JSONObject p, byte[] data, boolean animated, String reason, String info,
+                               String emoji, String hash) throws Exception {
         String id = p.optString("id");
         File d = dir(c, id);
         d.mkdirs();
@@ -195,7 +205,9 @@ public class PackStore {
         s.put("file", file);
         s.put("emoji", clip(emoji, 32, "😀"));
         s.put("animated", animated);
-        if (!valid) s.put("valid", false);
+        s.put("m", MIG);
+        if (reason != null) { s.put("valid", false); s.put("reason", reason); }
+        if (info != null && !info.isEmpty()) s.put("info", info);
         if (hash != null) s.put("hash", hash);
         p.getJSONArray("stickers").put(s);
         fixTray(c, p);
@@ -205,29 +217,6 @@ public class PackStore {
     }
 
     /* ===================== importar arquivos ===================== */
-
-    public static class WebpInfo { boolean animated; int w, h; }
-
-    /** Lê o cabeçalho de um WebP. Devolve null se não for WebP. */
-    public static WebpInfo inspect(byte[] b) {
-        if (b == null || b.length < 30) return null;
-        if (b[0] != 'R' || b[1] != 'I' || b[2] != 'F' || b[3] != 'F' || b[8] != 'W' || b[9] != 'E' || b[10] != 'B' || b[11] != 'P') return null;
-        WebpInfo i = new WebpInfo();
-        String ch = new String(b, 12, 4, StandardCharsets.US_ASCII);
-        if (ch.equals("VP8X")) {
-            i.animated = (b[20] & 0x02) != 0;
-            i.w = 1 + ((b[24] & 0xff) | (b[25] & 0xff) << 8 | (b[26] & 0xff) << 16);
-            i.h = 1 + ((b[27] & 0xff) | (b[28] & 0xff) << 8 | (b[29] & 0xff) << 16);
-        } else if (ch.equals("VP8 ")) {
-            i.w = ((b[26] & 0xff) | (b[27] & 0xff) << 8) & 0x3fff;
-            i.h = ((b[28] & 0xff) | (b[29] & 0xff) << 8) & 0x3fff;
-        } else if (ch.equals("VP8L")) {
-            int bits = (b[21] & 0xff) | (b[22] & 0xff) << 8 | (b[23] & 0xff) << 16 | (b[24] & 0xff) << 24;
-            i.w = (bits & 0x3fff) + 1;
-            i.h = ((bits >> 14) & 0x3fff) + 1;
-        } else return null;
-        return i;
-    }
 
     public static String sha1(byte[] b) {
         try {
@@ -240,9 +229,11 @@ public class PackStore {
 
     /**
      * Importa um arquivo (WebP parado/animado, ou outra imagem) para o pacote.
-     * Paradas fora do padrão são ajustadas para 512x512 e até 100 KB.
-     * Animadas fora do padrão são guardadas como estão, mas marcadas como inválidas (só nas soltas).
-     * @return "ok", "animada", "invalida" ou "repetida"
+     * - Parada fora do padrão: ajustada para 512x512 e até 100 KB.
+     * - "Animada" de 1 quadro só: vira parada de verdade (o WhatsApp recusa 1 quadro num pacote animado).
+     * - Animada de verdade: duração de quadro curta demais é corrigida; se ainda assim passar
+     *   das regras (tamanho, peso, 10 s), fica guardada com o motivo e só pode ficar nas soltas.
+     * @return "ok", "convertida", "animada", "invalida" ou "repetida"
      */
     public static synchronized String importBytes(Context c, String id, byte[] bytes) throws Exception {
         JSONObject p = read(c, id);
@@ -252,25 +243,51 @@ public class PackStore {
             JSONArray st = p.getJSONArray("stickers");
             for (int i = 0; i < st.length(); i++) if (hash.equals(st.getJSONObject(i).optString("hash"))) return "repetida";
         }
-        WebpInfo inf = inspect(bytes);
-        boolean animated = inf != null && inf.animated;
-        byte[] data;
-        boolean valid = true;
-        if (animated) {
-            valid = inf.w == 512 && inf.h == 512 && bytes.length <= MAX_ANIMATED;
-            data = bytes;
-        } else {
-            if (inf != null && inf.w == 512 && inf.h == 512 && bytes.length <= MAX_STATIC) {
-                data = bytes; // já está no padrão: mantém a qualidade original
-            } else {
-                Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                if (bmp == null) throw new Exception("Arquivo não é imagem");
-                data = toWebp(fit512(bmp), MAX_STATIC);
+        WebpTool.Info inf = WebpTool.parse(bytes);
+
+        if (inf != null && inf.realAnimated()) {
+            byte[] data = bytes;
+            if (inf.minDur < WebpTool.MIN_FRAME_MS) {
+                data = WebpTool.fixDurations(bytes, inf);
+                inf = WebpTool.parse(data);
             }
+            String reason = WebpTool.problemaAnimada(inf, data.length);
+            checkFits(p, true, reason == null, 1);
+            save(c, p, data, true, reason, WebpTool.describe(inf, data.length), "😀", hash);
+            return reason == null ? "animada" : "invalida";
         }
-        checkFits(p, animated, valid, 1);
-        save(c, p, data, animated, valid, "😀", hash);
-        return !valid ? "invalida" : animated ? "animada" : "ok";
+
+        byte[] data;
+        boolean convertida = false;
+        if (inf != null && inf.animFlag) {                    // "animada" de 1 quadro
+            Bitmap canvas = canvasDoPrimeiroQuadro(bytes, inf);
+            if (canvas == null) throw new Exception("Não consegui ler o quadro da figurinha");
+            data = toWebp(fit512(canvas), WebpTool.MAX_STATIC);
+            convertida = true;
+        } else if (inf != null && WebpTool.problemaParada(inf, bytes.length) == null) {
+            data = bytes;                                     // já está no padrão: mantém a qualidade original
+        } else {
+            Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (bmp == null) throw new Exception("Arquivo não é imagem");
+            data = toWebp(fit512(bmp), WebpTool.MAX_STATIC);
+        }
+        checkFits(p, false, true, 1);
+        save(c, p, data, false, null, infoDe(data), "😀", hash);
+        return convertida ? "convertida" : "ok";
+    }
+
+    /** Desenha o 1º quadro de uma "animada" no canvas inteiro, respeitando a posição dele. */
+    private static Bitmap canvasDoPrimeiroQuadro(byte[] b, WebpTool.Info inf) {
+        byte[] st = WebpTool.firstFrameAsStatic(b, inf);
+        if (st == null) return null;
+        Bitmap fr = BitmapFactory.decodeByteArray(st, 0, st.length);
+        if (fr == null) return null;
+        int cw = inf.w, ch = inf.h;
+        boolean igual = cw == fr.getWidth() && ch == fr.getHeight() && inf.fx == 0 && inf.fy == 0;
+        if (igual || cw <= 0 || ch <= 0 || (long) cw * ch > 16L * 1024 * 1024) return fr;
+        Bitmap out = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888);
+        new Canvas(out).drawBitmap(fr, inf.fx, inf.fy, null);
+        return out;
     }
 
     private static Bitmap fit512(Bitmap src) {
@@ -281,6 +298,35 @@ public class PackStore {
         new Canvas(out).drawBitmap(src, null, new RectF((512 - w) / 2, (512 - h) / 2, (512 + w) / 2, (512 + h) / 2),
                 new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
         return out;
+    }
+
+    /** Troca o arquivo de uma animada pela versão ajustada (feita na tela). Devolve o nome novo do arquivo. */
+    public static synchronized String replaceAnimated(Context c, String id, String oldFile, byte[] data) throws Exception {
+        JSONObject p = read(c, id);
+        if (p == null) throw new Exception("Pacote não encontrado");
+        WebpTool.Info inf = WebpTool.parse(data);
+        if (inf == null || !inf.realAnimated()) throw new Exception("Arquivo animado inválido");
+        String reason = WebpTool.problemaAnimada(inf, data.length);
+        JSONArray st = p.getJSONArray("stickers");
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject s = st.getJSONObject(i);
+            if (!s.optString("file").equals(oldFile)) continue;
+            File d = dir(c, id);
+            String nome = newFileName(d);   // nome novo: o WebView guarda as miniaturas em cache pelo nome
+            try (FileOutputStream o = new FileOutputStream(new File(d, nome))) { o.write(data); }
+            new File(d, safe(oldFile)).delete();
+            s.put("file", nome);
+            s.put("animated", true);
+            s.put("m", MIG);
+            s.put("info", WebpTool.describe(inf, data.length));
+            if (reason == null) { s.remove("valid"); s.remove("reason"); }
+            else { s.put("valid", false); s.put("reason", reason); }
+            fixTray(c, p);
+            bump(p);
+            write(c, id, p);
+            return nome;
+        }
+        throw new Exception("Figurinha não encontrada");
     }
 
     /* ===================== mover / copiar / excluir ===================== */
@@ -359,6 +405,48 @@ public class PackStore {
         return n;
     }
 
+    /* ===================== conferência antes de enviar ao WhatsApp ===================== */
+
+    private static JSONObject prob(int n, String file, String msg) throws Exception {
+        return new JSONObject().put("n", n).put("file", file).put("msg", msg);
+    }
+
+    /**
+     * Confere o pacote com as mesmas regras que o WhatsApp aplica ao adicionar, para mostrar
+     * o motivo em vez da mensagem genérica "There is a problem with the sticker pack".
+     * Devolve a lista de problemas (vazia se está tudo certo).
+     */
+    public static synchronized JSONArray validatePack(Context c, String id) throws Exception {
+        JSONArray out = new JSONArray();
+        JSONObject p = read(c, id);
+        if (p == null) throw new Exception("Pacote não encontrado");
+        if (isLoose(p)) { out.put(prob(0, "", "A pasta de soltas não pode ser enviada ao WhatsApp")); return out; }
+        boolean anim = p.optBoolean("animated");
+        JSONArray st = p.getJSONArray("stickers");
+        if (st.length() < 3) out.put(prob(0, "", "o pacote precisa de pelo menos 3 figurinhas (tem " + st.length() + ")"));
+        if (st.length() > MAX_STICKERS) out.put(prob(0, "", "o pacote passou de 30 figurinhas"));
+        for (int i = 0; i < st.length(); i++) {
+            String file = st.getJSONObject(i).optString("file");
+            File f = new File(dir(c, id), safe(file));
+            if (!f.exists()) { out.put(prob(i + 1, file, "arquivo ausente")); continue; }
+            byte[] b = Files.readAllBytes(f.toPath());
+            WebpTool.Info inf = WebpTool.parse(b);
+            if (inf == null) { out.put(prob(i + 1, file, "não é um arquivo WebP")); continue; }
+            String msg = null;
+            if (anim) {
+                if (!inf.realAnimated()) msg = "tem só 1 quadro: num pacote animado, todas precisam se mexer";
+                else msg = WebpTool.problemaAnimada(inf, b.length);
+            } else {
+                if (inf.realAnimated()) msg = "é animada, mas este pacote é de figurinhas paradas";
+                else msg = WebpTool.problemaParada(inf, b.length);
+            }
+            if (msg != null) out.put(prob(i + 1, file, msg));
+        }
+        File t = new File(dir(c, id), TRAY);
+        if (st.length() > 0 && (!t.exists() || t.length() > MAX_TRAY)) out.put(prob(0, "", "o ícone do pacote está ausente ou pesado demais"));
+        return out;
+    }
+
     /* ===================== ícone do pacote ===================== */
 
     public static synchronized void setTray(Context c, String id, String file) throws Exception {
@@ -405,6 +493,101 @@ public class PackStore {
         try (FileOutputStream o = new FileOutputStream(new File(dir(c, id), TRAY))) { o.write(data); }
     }
 
+    /* ===================== correção das figurinhas já guardadas (v0.6) ===================== */
+
+    /**
+     * As versões anteriores marcavam como "animada" qualquer WebP com o bit de animação,
+     * inclusive os de 1 quadro só, e nunca conferiam a duração dos quadros. Aqui cada figurinha
+     * já guardada é relida e corrigida, uma única vez. Roda em segundo plano, em lotes pequenos,
+     * para não travar a tela. Devolve o aviso para o usuário ("" se nada mudou).
+     */
+    public static String migrate(Context c) {
+        int convertidas = 0, movidas = 0;
+        List<String> ids = new ArrayList<>();
+        File[] ds = root(c).listFiles();
+        if (ds != null) for (File d : ds) ids.add(d.getName());
+        for (String id : ids) {
+            List<String> paraSoltas = new ArrayList<>();
+            boolean seguir = true;
+            while (seguir) {
+                synchronized (PackStore.class) {
+                    JSONObject p = read(c, id);
+                    if (p == null || p.optInt("mig", 0) >= MIG) break;
+                    try {
+                        int[] r = migrarLote(c, p, 12, paraSoltas);   // {faltam, convertidas}
+                        convertidas += r[1];
+                        if (r[0] == 0) {
+                            p.put("mig", MIG);
+                            seguir = false;
+                        }
+                        write(c, id, p);
+                    } catch (Exception e) {
+                        break;
+                    }
+                }
+                try { Thread.sleep(5); } catch (InterruptedException ignored) { }
+            }
+            if (!paraSoltas.isEmpty()) {
+                try { movidas += move(c, id, LOOSE, new JSONArray(paraSoltas), false); } catch (Exception ignored) { }
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        if (convertidas > 0)
+            sb.append(convertidas == 1 ? "Corrigi 1 figurinha parada que estava marcada como animada."
+                    : "Corrigi " + convertidas + " figurinhas paradas que estavam marcadas como animadas.");
+        if (movidas > 0)
+            sb.append(sb.length() > 0 ? " " : "").append(movidas == 1
+                    ? "1 delas estava num pacote animado e foi para as Figurinhas soltas, porque o WhatsApp recusa figurinha parada em pacote animado."
+                    : movidas + " delas estavam em pacotes animados e foram para as Figurinhas soltas, porque o WhatsApp recusa figurinha parada em pacote animado.");
+        return sb.toString();
+    }
+
+    /** Processa até 'max' figurinhas ainda não corrigidas. Devolve {quantas faltam, quantas converti}. */
+    private static int[] migrarLote(Context c, JSONObject p, int max, List<String> paraSoltas) throws Exception {
+        String id = p.optString("id");
+        JSONArray st = p.getJSONArray("stickers");
+        int feitas = 0, convertidas = 0, faltam = 0;
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject s = st.getJSONObject(i);
+            if (s.optInt("m", 0) >= MIG) continue;
+            if (feitas >= max) { faltam++; continue; }
+            feitas++;
+            s.put("m", MIG);
+            File f = new File(dir(c, id), safe(s.optString("file")));
+            if (!f.exists()) continue;
+            byte[] b = Files.readAllBytes(f.toPath());
+            WebpTool.Info inf = WebpTool.parse(b);
+            if (inf == null) continue;
+            if (inf.animFlag && !inf.realAnimated()) {              // "animada" de 1 quadro -> parada
+                Bitmap canvas = canvasDoPrimeiroQuadro(b, inf);
+                if (canvas == null) continue;
+                byte[] webp = toWebp(fit512(canvas), WebpTool.MAX_STATIC);
+                try (FileOutputStream o = new FileOutputStream(f)) { o.write(webp); }
+                s.put("animated", false);
+                s.remove("valid");
+                s.remove("reason");
+                s.put("info", infoDe(webp));
+                convertidas++;
+                if (!isLoose(p) && p.optBoolean("animated")) paraSoltas.add(s.optString("file"));
+            } else if (inf.animFlag) {                              // animada de verdade
+                if (inf.minDur < WebpTool.MIN_FRAME_MS) {
+                    b = WebpTool.fixDurations(b, inf);
+                    try (FileOutputStream o = new FileOutputStream(f)) { o.write(b); }
+                    inf = WebpTool.parse(b);
+                }
+                String reason = WebpTool.problemaAnimada(inf, b.length);
+                s.put("animated", true);
+                if (reason == null) { s.remove("valid"); s.remove("reason"); }
+                else { s.put("valid", false); s.put("reason", reason); }
+                s.put("info", WebpTool.describe(inf, b.length));
+            } else {                                                // parada
+                s.put("animated", false);
+                s.put("info", WebpTool.describe(inf, b.length));
+            }
+        }
+        return new int[]{faltam, convertidas};
+    }
+
     /* ===================== utilitários ===================== */
 
     @SuppressWarnings("deprecation")
@@ -434,3 +617,4 @@ public class PackStore {
         return s.length() > n ? s.substring(0, n) : s;
     }
 }
+
