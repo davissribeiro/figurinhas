@@ -35,6 +35,7 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -51,6 +52,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public class MainActivity extends Activity {
     private static final int REQ_PICK = 10, REQ_WHATSAPP = 20, REQ_TREE = 40;
@@ -118,6 +121,17 @@ public class MainActivity extends Activity {
         });
         handleShare(getIntent());
         web.loadUrl("https://" + HOST + "/index.html");
+        iniciarCorrecao();
+    }
+
+    /** Corrige, em segundo plano, figurinhas guardadas por versões anteriores (ver PackStore.migrate). */
+    private void iniciarCorrecao() {
+        new Thread(() -> {
+            String aviso = "";
+            try { aviso = PackStore.migrate(this); } catch (Exception ignored) { }
+            if (!aviso.isEmpty()) prefs().edit().putString("avisoCorrecao", aviso).apply();
+            runOnUiThread(() -> web.evaluateJavascript("window.onMigrated && window.onMigrated()", null));
+        }).start();
     }
 
     /**
@@ -187,7 +201,7 @@ public class MainActivity extends Activity {
         if (uri == null) return;
         if (type == null) type = getContentResolver().getType(uri);
         if (type != null && type.startsWith("video/")) handleSharedVideo(uri, type);
-        else if ("image/webp".equals(type)) {
+        else if ("image/webp".equals(type) || (type != null && type.contains("zip"))) {
             sharedUris.clear();
             sharedUris.add(uri);
             sharedKind = "files";
@@ -328,24 +342,29 @@ public class MainActivity extends Activity {
     private byte[] lerUri(Uri u) throws Exception {
         try (InputStream in = getContentResolver().openInputStream(u)) {
             if (in == null) throw new Exception("sem acesso");
-            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            byte[] buf = new byte[64 * 1024];
-            int n, total = 0;
-            while ((n = in.read(buf)) > 0) {
-                total += n;
-                if (total > MAX_IMPORT_FILE) throw new Exception("arquivo grande demais");
-                bo.write(buf, 0, n);
-            }
-            return bo.toByteArray();
+            return lerStream(in);
         }
     }
 
+    private byte[] lerStream(InputStream in) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[64 * 1024];
+        int n, total = 0;
+        while ((n = in.read(buf)) > 0) {
+            total += n;
+            if (total > MAX_IMPORT_FILE) throw new Exception("arquivo grande demais");
+            bo.write(buf, 0, n);
+        }
+        return bo.toByteArray();
+    }
+
     private static class Resumo {
-        int total, ok, animadas, invalidas, repetidas, falhas;
+        int total, ok, animadas, invalidas, repetidas, falhas, convertidas;
         String ultimoErro = "";
         void conta(String r) {
             switch (r) {
                 case "animada": animadas++; ok++; break;
+                case "convertida": convertidas++; ok++; break;
                 case "invalida": invalidas++; ok++; break;
                 case "repetida": repetidas++; break;
                 default: ok++;
@@ -353,7 +372,7 @@ public class MainActivity extends Activity {
         }
         JSONObject json(String dest) throws Exception {
             return new JSONObject().put("dest", dest).put("total", total).put("importadas", ok).put("animadas", animadas)
-                    .put("invalidas", invalidas).put("repetidas", repetidas).put("falhas", falhas).put("erro", ultimoErro);
+                    .put("convertidas", convertidas).put("invalidas", invalidas).put("repetidas", repetidas).put("falhas", falhas).put("erro", ultimoErro);
         }
     }
 
@@ -363,11 +382,40 @@ public class MainActivity extends Activity {
             r.total = us.size();
             for (int k = 0; k < us.size(); k++) {
                 progress((k + 1) + " de " + us.size());
-                try { r.conta(PackStore.importBytes(this, dest, lerUri(us.get(k)))); }
+                try { importarUm(us.get(k), dest, r); }
                 catch (Exception e) { r.falhas++; r.ultimoErro = String.valueOf(e.getMessage()); }
             }
             try { reply("import", true, r.json(dest)); } catch (Exception e) { reply("import", false, e.getMessage()); }
         }).start();
+    }
+
+    /** Importa um arquivo; se for .zip (exportação de conversa do WhatsApp), importa as figurinhas de dentro. */
+    private void importarUm(Uri u, String dest, Resumo r) throws Exception {
+        try (InputStream raw = getContentResolver().openInputStream(u)) {
+            if (raw == null) throw new Exception("sem acesso");
+            BufferedInputStream in = new BufferedInputStream(raw, 64 * 1024);
+            in.mark(8);
+            int a = in.read(), b = in.read();
+            in.reset();
+            if (a == 'P' && b == 'K') importarZip(in, dest, r);
+            else r.conta(PackStore.importBytes(this, dest, lerStream(in)));
+        }
+    }
+
+    private void importarZip(InputStream in, String dest, Resumo r) throws Exception {
+        int vistas = 0;
+        try (ZipInputStream z = new ZipInputStream(in)) {
+            ZipEntry e;
+            while ((e = z.getNextEntry()) != null) {
+                if (e.isDirectory() || !e.getName().toLowerCase().endsWith(".webp")) continue;
+                vistas++;
+                r.total++;
+                progress("figurinha " + vistas + " do .zip");
+                try { r.conta(PackStore.importBytes(this, dest, lerStream(z))); }
+                catch (Exception ex) { r.falhas++; r.ultimoErro = String.valueOf(ex.getMessage()); }
+            }
+        }
+        if (vistas == 0) { r.falhas++; r.ultimoErro = "não há figurinhas (.webp) dentro do .zip"; }
     }
 
     /* ===================== Pasta de figurinhas do WhatsApp ===================== */
@@ -418,32 +466,62 @@ public class MainActivity extends Activity {
             try {
                 Uri tree = waTree();
                 if (tree == null) throw new SecurityException();
-                Uri filhos = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
                 Set<String> imp = importados();
                 List<JSONObject> l = new ArrayList<>();
+                Map<String, Integer> exts = new HashMap<>();
+                List<String> pastas = new ArrayList<>();
+                int arquivos = 0;
                 String[] cols = {
                         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                         DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                         DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-                        DocumentsContract.Document.COLUMN_SIZE};
-                try (Cursor c = getContentResolver().query(filhos, cols, null, null, null)) {
-                    while (c != null && c.moveToNext()) {
-                        String nome = c.getString(1);
-                        if (nome == null || !nome.toLowerCase().endsWith(".webp")) continue;
-                        long sz = c.isNull(3) ? 0 : c.getLong(3);
-                        JSONObject o = new JSONObject();
-                        o.put("id", c.getString(0));
-                        o.put("n", nome);
-                        o.put("s", sz);
-                        o.put("t", c.isNull(2) ? 0 : c.getLong(2));
-                        o.put("imp", imp.contains(nome + "|" + sz));
-                        l.add(o);
+                        DocumentsContract.Document.COLUMN_SIZE,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE};
+                // varre a pasta e até 2 níveis de subpastas
+                List<String[]> fila = new ArrayList<>();
+                fila.add(new String[]{DocumentsContract.getTreeDocumentId(tree), "0", ""});
+                for (int q = 0; q < fila.size() && q < 40; q++) {
+                    String[] it = fila.get(q);
+                    int nivel = Integer.parseInt(it[1]);
+                    Uri filhos = DocumentsContract.buildChildDocumentsUriUsingTree(tree, it[0]);
+                    try (Cursor c = getContentResolver().query(filhos, cols, null, null, null)) {
+                        while (c != null && c.moveToNext()) {
+                            String nome = c.getString(1);
+                            if (nome == null) continue;
+                            String mime = c.isNull(4) ? "" : c.getString(4);
+                            if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                                String caminho = it[2].isEmpty() ? nome : it[2] + "/" + nome;
+                                pastas.add(caminho);
+                                if (nivel < 2) fila.add(new String[]{c.getString(0), String.valueOf(nivel + 1), caminho});
+                                continue;
+                            }
+                            arquivos++;
+                            int dot = nome.lastIndexOf('.');
+                            String ext = dot > 0 ? nome.substring(dot + 1).toLowerCase() : (dot == 0 ? "(oculto)" : "(sem extensão)");
+                            Integer antes = exts.get(ext);
+                            exts.put(ext, antes == null ? 1 : antes + 1);
+                            long sz = c.isNull(3) ? -1 : c.getLong(3);
+                            // além de .webp, aceita .was, arquivos sem extensão e qualquer imagem; o conteúdo é conferido ao importar
+                            boolean parece = ext.equals("webp") || ext.equals("was") || ext.equals("(sem extensão)") || mime.startsWith("image/");
+                            if (!parece || sz == 0) continue;
+                            JSONObject o = new JSONObject();
+                            o.put("id", c.getString(0));
+                            o.put("n", nome);
+                            o.put("s", sz);
+                            o.put("t", c.isNull(2) ? 0 : c.getLong(2));
+                            o.put("imp", imp.contains(nome + "|" + sz));
+                            l.add(o);
+                        }
                     }
                 }
                 l.sort((a, b) -> Long.compare(b.optLong("t"), a.optLong("t")));
-                JSONArray out = new JSONArray();
-                for (JSONObject o : l) out.put(o);
-                reply("walist", true, out);
+                JSONArray itens = new JSONArray();
+                for (JSONObject o : l) itens.put(o);
+                JSONObject extJson = new JSONObject();
+                for (Map.Entry<String, Integer> e : exts.entrySet()) extJson.put(e.getKey(), e.getValue());
+                JSONObject diag = new JSONObject().put("arquivos", arquivos).put("listadas", l.size())
+                        .put("pastas", new JSONArray(pastas)).put("ext", extJson);
+                reply("walist", true, new JSONObject().put("itens", itens).put("diag", diag));
             } catch (SecurityException e) {
                 prefs().edit().remove("waTree").apply();
                 reply("walist", false, "SEM_ACESSO");
@@ -619,6 +697,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String moveStickers(String from, String to, String filesJson, String copy) {
             try { return ok(PackStore.move(MainActivity.this, from, to, new JSONArray(filesJson), "1".equals(copy))); }
             catch (Exception e) { return fail(e); }
+        }
+        @JavascriptInterface public String checkPack(String id) {
+            try { return ok(PackStore.validatePack(MainActivity.this, id)); } catch (Exception e) { return fail(e); }
+        }
+        @JavascriptInterface public String replaceAnimated(String id, String file, String webpB64) {
+            try {
+                String b64 = webpB64;
+                int i = b64.indexOf(',');
+                if (b64.startsWith("data:") && i > 0) b64 = b64.substring(i + 1);
+                return ok(PackStore.replaceAnimated(MainActivity.this, id, file, Base64.decode(b64, Base64.DEFAULT)));
+            } catch (Exception e) { return fail(e); }
+        }
+        @JavascriptInterface public String takeMigrationReport() {
+            String t = prefs().getString("avisoCorrecao", "");
+            if (!t.isEmpty()) prefs().edit().remove("avisoCorrecao").apply();
+            return t;
         }
         @JavascriptInterface public String setTray(String id, String file) {
             try { PackStore.setTray(MainActivity.this, id, file); return ok(null); } catch (Exception e) { return fail(e); }
