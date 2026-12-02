@@ -8,8 +8,8 @@ android {
         applicationId 'br.davi.figurinhas'
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName '0.4'
+        versionCode 5
+        versionName '0.5'
     }
 
     // Chave fixa: assim cada APK novo instala POR CIMA do anterior sem apagar seus pacotes.
