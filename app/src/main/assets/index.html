@@ -100,7 +100,7 @@
   .veu.on{display:flex}
   .folha{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:85vh;overflow:auto}
   .folha h2{margin:0 0 4px;font-size:18px}
-  .folha p{margin:0;color:var(--sub)}
+  .folha p{margin:0;color:var(--sub);white-space:pre-line}
   .folha .acoes{display:flex;gap:8px;margin-top:6px}
   .folha .acoes button{flex:1}
   .folha .lista button{width:100%;text-align:left;background:#f3f5f6;color:var(--txt);margin-bottom:6px;font-weight:500}
@@ -394,6 +394,10 @@ function confirmar(titulo, texto, okTxt = "Confirmar", perigo = true){
     f => { f.querySelector('[data-a="x"]').onclick = () => fecharFolha(false);
            f.querySelector('[data-a="ok"]').onclick = () => fecharFolha(true); });
 }
+function aviso(titulo, texto){
+  return folha(`<h2>${esc(titulo)}</h2><p>${esc(texto)}</p><div class="acoes"><button data-a="ok">OK</button></div>`,
+    f => { f.querySelector('[data-a="ok"]').onclick = () => fecharFolha(true); });
+}
 /** itens: string ou {txt, sub, off} */
 function opcoes(titulo, itens, texto = ""){
   return folha(`<h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ""}<div class="lista">` +
@@ -524,18 +528,121 @@ $("#btSelExcluir").onclick = () => excluirFigurinhas([...selecao]);
 async function menuFigurinha(file){
   const s = pacoteDados.stickers.find(x => x.file === file);
   const itens = [], acoes = [];
+  if(s && s.valid === false && s.animated){
+    itens.push({ txt:"Ajustar para o WhatsApp", sub:"Refaz a animação em 512×512, até 500 KB e 10 s" }); acoes.push("ajustar");
+  }
   if(!ehSoltas()){ itens.push("Usar como ícone do pacote"); acoes.push("icone"); }
   itens.push("Mover para…"); acoes.push("mover");
   itens.push("Copiar para…"); acoes.push("copiar");
   itens.push("Excluir"); acoes.push("excluir");
   itens.push("Cancelar"); acoes.push("");
-  const aviso = s && s.valid === false ? "Atenção: esta figurinha animada está fora do padrão do WhatsApp (tamanho ou peso), então só pode ficar nas soltas." : "";
-  const i = await opcoes("Figurinha", itens, aviso);
+  let texto = s && s.info ? s.info : "";
+  if(s && s.valid === false)
+    texto += (texto ? "\n" : "") + "Fora do padrão do WhatsApp: " + (s.reason || "tamanho ou peso") + ". Por isso só pode ficar nas soltas.";
+  const i = await opcoes("Figurinha", itens, texto);
   const a = acoes[i];
+  if(a === "ajustar") ajustarAnimada(file);
   if(a === "icone"){ try { A.call("setTray", pacoteAtual, file); A.toast("Ícone atualizado"); } catch(e){ A.toast(e.message); } }
   if(a === "mover") moverOuCopiar([file], false);
   if(a === "copiar") moverOuCopiar([file], true);
   if(a === "excluir") excluirFigurinhas([file]);
+}
+
+/* Refaz uma animada fora do padrão (512x512, até 500 KB e 10 s). Lê os quadros pelo próprio navegador do Android. */
+function duracoesWebp(u){
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out = [];
+  let o = 12;
+  while(o + 8 <= u.length){
+    const id = String.fromCharCode(u[o], u[o+1], u[o+2], u[o+3]), sz = dv.getUint32(o + 4, true);
+    if(id === "ANMF" && o + 24 <= u.length){
+      const d = u[o+20] | (u[o+21] << 8) | (u[o+22] << 16);
+      out.push(d < 8 ? 100 : d);
+    }
+    o += 8 + sz + (sz & 1);
+  }
+  return out;
+}
+async function ajustarAnimada(file){
+  const s = pacoteDados.stickers.find(x => x.file === file);
+  if(!s) return;
+  if(typeof ImageDecoder === "undefined"){
+    await aviso("Não deu para ajustar", "O navegador interno deste Android é antigo demais para ler animações. Atualize o “Android System WebView” na Play Store e tente de novo.");
+    return;
+  }
+  const LIM = 500 * 1024;
+  const PLANOS = [[15,.65],[15,.5],[12,.5],[12,.38],[10,.5],[10,.38],[10,.28],[8,.38],[8,.28],[6,.28],[5,.2]];   // [quadros/s, qualidade]
+  let dec = null;
+  try {
+    carregando(true, "Ajustando para o WhatsApp…", "Lendo a figurinha");
+    const buf = new Uint8Array(await (await fetch(s.src)).arrayBuffer());
+    const dur = duracoesWebp(buf);
+    dec = new ImageDecoder({ data: buf, type: "image/webp" });
+    await dec.tracks.ready;
+    const nq = Math.min(dur.length, dec.tracks.selectedTrack.frameCount);
+    if(nq < 2) throw new Error("A figurinha não tem quadros suficientes.");
+    const ini = []; let ac = 0;
+    for(let i = 0; i < nq; i++){ ini.push(ac); ac += dur[i]; }
+    let total = ac;
+    if(total > 10000){
+      carregando(false);
+      if(!(await confirmar("Cortar em 10 segundos?", `A figurinha tem ${fmtS(total / 1000)} e o WhatsApp aceita no máximo 10 s. O final será cortado.`, "Ajustar e cortar", false))) return;
+      carregando(true, "Ajustando para o WhatsApp…", "");
+      total = 10000;
+    }
+    const cv = document.createElement("canvas"); cv.width = cv.height = 512;
+    const c = cv.getContext("2d");
+    let pintado = -1;
+    const pintar = async i => {
+      if(i === pintado) return;
+      const f = (await dec.decode({ frameIndex: i, completeFramesOnly: true })).image;
+      const w = f.displayWidth, h = f.displayHeight, k = Math.min(512 / w, 512 / h);
+      c.clearRect(0, 0, 512, 512); c.imageSmoothingQuality = "high";
+      c.drawImage(f, (512 - w * k) / 2, (512 - h * k) / 2, w * k, h * k);
+      f.close(); pintado = i;
+    };
+    // 1) estima o peso de um quadro em cada qualidade, com 6 quadros de amostra
+    const qs = [...new Set(PLANOS.map(x => x[1]))], tam = {};
+    qs.forEach(q => tam[q] = 0);
+    for(let k = 0; k < 6; k++){
+      carregando(true, "Ajustando para o WhatsApp…", "Calculando a melhor qualidade");
+      pintado = -1; await pintar(Math.min(nq - 1, Math.floor((k + .5) * nq / 6)));
+      for(const q of qs) tam[q] += (await canvasParaWebp(cv, q)).length / 6;
+    }
+    let planos = PLANOS.filter(([fps, q]) => Math.max(2, Math.round(total / 1000 * fps)) * (tam[q] + 28) + 300 <= LIM * 0.94);
+    if(!planos.length) planos = [PLANOS[PLANOS.length - 1]];
+    // 2) gera de verdade; se estourar, cai para o próximo plano
+    let final = null, usado = null;
+    for(const [fps, q] of planos.slice(0, 4)){
+      const n = Math.max(2, Math.round(total / 1000 * fps)), quadros = [];
+      let soma = 0, estourou = false, ultimo = 0; pintado = -1;
+      for(let k = 0; k < n; k++){
+        carregando(true, "Ajustando para o WhatsApp…", `${fps} quadros por segundo · quadro ${k + 1} de ${n}`);
+        const t = Math.min(total - 1, k * 1000 / fps);
+        while(ultimo + 1 < nq && ini[ultimo + 1] <= t) ultimo++;
+        await pintar(ultimo);
+        const ch = WebPAnim.chunks(await canvasParaWebp(cv, q));
+        soma += ch.reduce((x, y) => x + y.length, 0) + 24;
+        if(soma > LIM){ estourou = true; break; }
+        quadros.push({ chunks: ch, dur: 1000 / fps });
+        if(k % 8 === 7) await pausa();
+      }
+      if(estourou) continue;
+      const arq = WebPAnim.montar(quadros, 512, 512);
+      if(arq.length <= LIM){ final = arq; usado = [fps, q]; break; }
+    }
+    if(!final) throw new Error("Não consegui deixar abaixo de 500 KB, nem com poucos quadros. A figurinha é longa ou complexa demais.");
+    carregando(true, "Salvando…", "");
+    await pausa(20);
+    A.call("replaceAnimated", pacoteAtual, file, u8ParaBase64(final));
+    carregando(false);
+    A.toast(`Ajustada: ${Math.round(final.length / 1024)} KB, ${usado[0]} quadros por segundo.`);
+    abrirPacote(pacoteAtual);
+  } catch(e){
+    carregando(false);
+    await aviso("Não deu para ajustar", e.message);
+  } finally {
+    if(dec){ try { dec.close(); } catch(_){} }
+  }
 }
 
 async function excluirFigurinhas(files){
@@ -581,7 +688,30 @@ async function moverOuCopiar(files, copiar){
 }
 
 $("#btVoltarPacote").onclick = () => { if(selecao) sairSelecao(); else abrirHome(); };
-$("#btWhats").onclick = () => { if(window.Android) Android.addToWhatsApp(pacoteAtual); };
+$("#btWhats").onclick = async () => {
+  if(!window.Android) return;
+  let probs = [];
+  try { probs = A.call("checkPack", pacoteAtual); } catch(e){ A.toast(e.message); return; }
+  if(probs.length){ await avisoPacote(probs); return; }
+  Android.addToWhatsApp(pacoteAtual);
+};
+async function avisoPacote(probs){
+  const arqs = [...new Set(probs.filter(p => p.file).map(p => p.file))];
+  const lista = probs.slice(0, 8).map(p => `<li>${p.n ? "Figurinha " + p.n + ": " : ""}${esc(p.msg)}</li>`).join("");
+  const mais = probs.length > 8 ? `<p>… e mais ${probs.length - 8}.</p>` : "";
+  const r = await folha(`<h2>O WhatsApp não vai aceitar este pacote</h2>
+    <ul style="margin:0;padding-left:20px;color:var(--sub)">${lista}</ul>${mais}
+    <div class="acoes">${arqs.length ? '<button class="sec" data-a="t">Tirar as com problema</button>' : ""}<button data-a="ok">Voltar</button></div>`,
+    f => {
+      const t = f.querySelector('[data-a="t"]'); if(t) t.onclick = () => fecharFolha("tirar");
+      f.querySelector('[data-a="ok"]').onclick = () => fecharFolha(null);
+    });
+  if(r === "tirar"){
+    try { A.call("moveStickers", pacoteAtual, SOLTAS, JSON.stringify(arqs), "0"); A.toast("As figurinhas com problema foram para as soltas."); }
+    catch(e){ A.toast(e.message); }
+    abrirPacote(pacoteAtual);
+  }
+}
 $("#btImpSoltas").onclick = () => abrirPasta();
 $("#btMenuPacote").onclick = async () => {
   const i = await opcoes(pacoteDados.name, ["Renomear pacote", "Excluir pacote", "Cancelar"]);
@@ -618,7 +748,7 @@ async function permitirPasta(){
 async function abrirPasta(){
   if(Android.waFolderState() !== "ok" && !(await permitirPasta())) return;
   carregando(true, "Lendo a pasta do WhatsApp…");
-  try { pasta.itens = await A.async("listWaFolder"); }
+  try { const r = await A.async("listWaFolder"); pasta.itens = r.itens; pasta.diag = r.diag; }
   catch(e){
     carregando(false);
     if(e.message === "SEM_ACESSO"){ if(await permitirPasta()) abrirPasta(); }
@@ -628,7 +758,7 @@ async function abrirPasta(){
   carregando(false);
   if(!pasta.itens.length){
     const i = await opcoes("Nenhuma figurinha nessa pasta", ["Escolher outra pasta", "Cancelar"],
-      "A pasta escolhida não tem arquivos .webp. Confira se é a “WhatsApp Stickers”.");
+      "A pasta escolhida não tem figurinhas. Confira se é a “WhatsApp Stickers”.");
     if(i === 0 && await permitirPasta()) abrirPasta();
     return;
   }
@@ -720,10 +850,20 @@ $("#btPastaTudo").onclick = () => {
 $("#btPastaOcultar").onclick = () => { pasta.ocultar = !pasta.ocultar; renderPasta(); };
 $("#btPastaOrdem").onclick = () => { pasta.recentes = !pasta.recentes; renderPasta(); };
 $("#btPastaMenu").onclick = async () => {
-  const i = await opcoes("Pasta do WhatsApp", ["Escolher outra pasta", "Recarregar", "Cancelar"]);
+  const i = await opcoes("Pasta do WhatsApp", ["Escolher outra pasta", "Recarregar", "Sobre esta pasta", "Cancelar"]);
   if(i === 0 && await permitirPasta()) abrirPasta();
   if(i === 1) abrirPasta();
+  if(i === 2) sobrePasta();
 };
+function sobrePasta(){
+  const d = pasta.diag || {};
+  const ext = Object.entries(d.ext || {}).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${v} ${k.startsWith("(") ? k : "." + k}`).join(", ") || "nenhum";
+  const pastas = (d.pastas || []).length ? d.pastas.slice(0, 8).join(", ") : "nenhuma";
+  aviso("Sobre esta pasta",
+    `${plural(d.arquivos || 0, "arquivo", "arquivos")} na pasta, ${d.listadas || 0} listados aqui.\nTipos: ${ext}.\nSubpastas: ${pastas}.\n\n` +
+    "O WhatsApp só grava aqui as figurinhas que chegam em conversas. As de pacotes instalados de outros apps de figurinhas costumam não deixar arquivo nesta pasta, nem quando você as envia ou encaminha.");
+}
 $("#btImpPasta").onclick = async () => {
   const itens = pasta.itens.filter(i => pasta.sel.has(i.id)).map(i => ({ id:i.id, n:i.n, s:i.s }));
   if(!itens.length) return;
@@ -743,6 +883,7 @@ $("#btImpPasta").onclick = async () => {
 function resumoImport(r){
   const partes = [`${plural(r.importadas, "figurinha importada", "figurinhas importadas")}`];
   if(r.animadas) partes.push(`${r.animadas} animada${r.animadas > 1 ? "s" : ""}`);
+  if(r.convertidas) partes.push(`${r.convertidas} corrigida${r.convertidas > 1 ? "s" : ""} (eram paradas marcadas como animadas)`);
   if(r.repetidas) partes.push(`${r.repetidas} já estava${r.repetidas > 1 ? "m" : ""} nas soltas`);
   if(r.invalidas) partes.push(`${r.invalidas} fora do padrão (marcadas com !)`);
   if(r.falhas) partes.push(`${r.falhas} com erro${r.erro ? ": " + r.erro : ""}`);
@@ -1504,7 +1645,19 @@ $("#btSalvar").onclick = async () => {
 };
 
 /* ======================= início ======================= */
+/* Aviso das correções automáticas feitas em segundo plano ao abrir o app */
+function avisoMigracao(){
+  if(!window.Android || !Android.takeMigrationReport) return;
+  const t = Android.takeMigrationReport();
+  if(t) aviso("Figurinhas corrigidas", t);
+}
+window.onMigrated = function(){
+  if(telaAtual === "Home") abrirHome();
+  else if(telaAtual === "Pacote" && !selecao) abrirPacote(pacoteAtual);
+  avisoMigracao();
+};
 abrirHome();
+avisoMigracao();
 </script>
 </body>
 </html>
