@@ -120,7 +120,7 @@
 
 <!-- ===================== HOME ===================== -->
 <section id="telaHome" class="tela ativa">
-  <header><h1>Figurinhas</h1></header>
+  <header><h1>Figurinhas</h1><button id="btBackupHome" class="txt">Backup</button></header>
   <div class="conteudo" id="listaPacotes"></div>
   <div class="rodape">
     <button class="sec" id="btImportarHome">Importar</button>
@@ -465,6 +465,65 @@ function novoPacote(tipoFixo, nomeSugerido = ""){
 $("#btNovoPacote").onclick = async () => { const id = await novoPacote(); if(id) abrirPacote(id); };
 
 $("#btImportarHome").onclick = () => abrirPasta();
+
+/* ======================= BACKUP COMPLETO (.zip) ======================= */
+function fmtBytes(b){
+  if(typeof b !== "number" || b < 0) return "";
+  if(b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB";
+  return Math.max(1, Math.round(b / 1024)) + " KB";
+}
+$("#btBackupHome").onclick = async () => {
+  if(!window.Android || !Android.exportBackup){ A.toast("Backup só funciona no app"); return; }
+  const i = await opcoes("Backup dos pacotes", [
+    { txt:"Exportar backup (.zip)", sub:"Salva todos os pacotes, figurinhas, pasta de soltas e registro de importação" },
+    { txt:"Restaurar backup (.zip)", sub:"Recupera pacotes e figurinhas de um arquivo de backup" },
+    "Cancelar"
+  ], "Recomendado antes de desinstalar o app ou trocar a assinatura.");
+  if(i === 0) await exportarBackupCompleto();
+  if(i === 1) await restaurarBackupCompleto();
+};
+async function exportarBackupCompleto(){
+  carregando(true, "Criando backup…", "Escolha onde salvar o arquivo .zip");
+  try {
+    const r = await A.async("exportBackup", localStorage.autor || "");
+    carregando(false);
+    if(r && r.cancel) return;
+    const tam = fmtBytes(r.bytes);
+    const detalhes = [
+      `${plural(r.packs || 0, "pacote", "pacotes")}`,
+      `${plural(r.totalStickers || 0, "figurinha", "figurinhas")} (${plural(r.looseStickers || 0, "solta", "soltas")})`,
+      tam ? `tamanho: ${tam}` : ""
+    ].filter(Boolean).join("\n");
+    await aviso("Backup salvo!", `Arquivo: ${r.fileName || "backup.zip"}\n${detalhes}\n\nGuarde esse arquivo em local seguro (ex.: Downloads ou Google Drive) antes de desinstalar o app antigo.`);
+  } catch(e){
+    carregando(false);
+    await aviso("Não consegui exportar", e.message);
+  }
+}
+async function restaurarBackupCompleto(){
+  const ok = await confirmar("Restaurar backup",
+    "Pacotes com o mesmo identificador serão substituídos pela versão do backup. Outros pacotes locais serão mantidos e as figurinhas soltas serão mescladas sem duplicar.",
+    "Escolher arquivo .zip", false);
+  if(!ok) return;
+  carregando(true, "Restaurando backup…", "Escolha o arquivo .zip de backup");
+  try {
+    const r = await A.async("restoreBackup");
+    carregando(false);
+    if(r && r.cancel) return;
+    if(r.author) localStorage.autor = r.author;
+    abrirHome();
+    const linhas = [
+      `Arquivo: ${r.fileName || "backup.zip"}`,
+      `${plural(r.packs || 0, "pacote restaurado", "pacotes restaurados")}`,
+      `${plural(r.looseAdded || 0, "figurinha adicionada", "figurinhas adicionadas")} nas soltas`,
+      r.missingFiles ? `Atenção: ${plural(r.missingFiles, "arquivo ausente", "arquivos ausentes")} no backup` : ""
+    ].filter(Boolean).join("\n");
+    await aviso("Backup restaurado!", linhas);
+  } catch(e){
+    carregando(false);
+    await aviso("Não consegui restaurar", e.message);
+  }
+}
 
 /* ======================= PACOTE ======================= */
 let pacoteDados = null, selecao = null;

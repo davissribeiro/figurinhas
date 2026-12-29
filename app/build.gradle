@@ -8,26 +8,34 @@ android {
         applicationId 'br.davi.figurinhas'
         minSdk 26
         targetSdk 34
-        versionCode 6
-        versionName '0.6'
+        versionCode 7
+        versionName '0.7'
     }
 
-    // Chave fixa: assim cada APK novo instala POR CIMA do anterior sem apagar seus pacotes.
+    // Chave fixa lida de variáveis de ambiente (nunca commitar .jks ou senhas no repositório).
+    // Sem ANDROID_KEYSTORE_PATH local, gera APK unsigned apenas para testar compilação.
     signingConfigs {
-        fixa {
-            storeFile file('figurinhas.jks')
-            storePassword 'figurinhas'
-            keyAlias 'figurinhas'
-            keyPassword 'figurinhas'
+        release {
+            def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (keystorePath && file(keystorePath).exists()) {
+                storeFile file(keystorePath)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                enableV1Signing true
+                enableV2Signing true
+            }
         }
     }
 
     buildTypes {
         release {
+            def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (keystorePath && file(keystorePath).exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
-            signingConfig signingConfigs.fixa
         }
-        debug { signingConfig signingConfigs.fixa }
     }
 
     compileOptions {
