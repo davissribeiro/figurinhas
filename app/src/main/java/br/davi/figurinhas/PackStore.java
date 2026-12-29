@@ -12,17 +12,26 @@ import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Guarda os pacotes em files/packs/<id>/ (pack.json + .webp + tray.png).
@@ -586,6 +595,376 @@ public class PackStore {
             }
         }
         return new int[]{faltam, convertidas};
+    }
+
+    /* ===================== backup completo (.zip) ===================== */
+
+    public interface ProgressCb {
+        void onProgress(String msg);
+    }
+
+    public static final String BACKUP_FORMAT = "figurinhas-backup";
+    public static final int BACKUP_VERSION = 1;
+    private static final int MAX_BACKUP_ENTRIES = 10000;
+    private static final long MAX_BACKUP_FILE_BYTES = 20L * 1024 * 1024;
+    private static final long MAX_BACKUP_TOTAL_BYTES = 500L * 1024 * 1024;
+
+    public static File importLogFile(Context c) {
+        return new File(c.getFilesDir(), "importados_pasta.txt");
+    }
+
+    private static boolean isSafeSegment(String s) {
+        return s != null && !s.isEmpty() && !s.equals(".") && !s.equals("..")
+                && !s.contains("..") && s.matches("[A-Za-z0-9_.-]+");
+    }
+
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] fs = f.listFiles();
+            if (fs != null) for (File child : fs) deleteRecursive(child);
+        }
+        f.delete();
+    }
+
+    private static String sha1File(File f) {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(f), 64 * 1024)) {
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            byte[] d = md.digest();
+            StringBuilder sb = new StringBuilder();
+            for (byte x : d) sb.append(String.format("%02x", x));
+            return sb.toString();
+        } catch (Exception e) { return null; }
+    }
+
+    private static void writeZipFile(ZipOutputStream z, String entryName, File file) throws Exception {
+        ZipEntry e = new ZipEntry(entryName);
+        z.putNextEntry(e);
+        try (InputStream in = new BufferedInputStream(new FileInputStream(file), 64 * 1024)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) z.write(buf, 0, n);
+        }
+        z.closeEntry();
+    }
+
+    private static void writeZipBytes(ZipOutputStream z, String entryName, byte[] data) throws Exception {
+        ZipEntry e = new ZipEntry(entryName);
+        z.putNextEntry(e);
+        z.write(data);
+        z.closeEntry();
+    }
+
+    private static JSONObject readJsonFile(File f) {
+        try {
+            if (f == null || !f.exists()) return null;
+            return new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+        } catch (Exception e) { return null; }
+    }
+
+    private static List<String> readLines(File f) {
+        List<String> lines = new ArrayList<>();
+        try {
+            if (f != null && f.exists()) {
+                for (String l : new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")) {
+                    if (!l.isEmpty()) lines.add(l);
+                }
+            }
+        } catch (Exception ignored) { }
+        return lines;
+    }
+
+    /**
+     * Exporta todos os pacotes (incluindo "soltas"), pack.json, .webp, tray.png e importados_pasta.txt
+     * para um único arquivo .zip.
+     */
+    public static synchronized JSONObject exportBackup(Context c, OutputStream out, String defaultAuthor, ProgressCb cb) throws Exception {
+        ensureLoose(c);
+        File[] packDirs = root(c).listFiles();
+        List<File> validDirs = new ArrayList<>();
+        int normalPacks = 0, looseStickers = 0, totalStickers = 0;
+
+        if (packDirs != null) {
+            for (File d : packDirs) {
+                if (!d.isDirectory() || !isSafeSegment(d.getName())) continue;
+                JSONObject p = readJsonFile(new File(d, "pack.json"));
+                if (p == null) continue;
+                validDirs.add(d);
+                JSONArray st = p.optJSONArray("stickers");
+                int cnt = st == null ? 0 : st.length();
+                totalStickers += cnt;
+                if (isLoose(p) || LOOSE.equals(d.getName())) looseStickers = cnt;
+                else normalPacks++;
+            }
+        }
+
+        File importLog = importLogFile(c);
+        List<String> logLines = readLines(importLog);
+        String appVersion = "";
+        try {
+            appVersion = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (Exception ignored) { }
+
+        JSONObject meta = new JSONObject();
+        meta.put("format", BACKUP_FORMAT);
+        meta.put("version", BACKUP_VERSION);
+        meta.put("createdAt", System.currentTimeMillis());
+        meta.put("appVersion", appVersion == null ? "" : appVersion);
+        meta.put("packCount", normalPacks);
+        meta.put("looseStickers", looseStickers);
+        meta.put("totalStickers", totalStickers);
+        meta.put("hasImportLog", !logLines.isEmpty());
+        if (defaultAuthor != null && !defaultAuthor.trim().isEmpty()) {
+            meta.put("author", clip(defaultAuthor, 128, "Davi"));
+        }
+
+        int filesWritten = 0;
+        try (ZipOutputStream z = new ZipOutputStream(new BufferedOutputStream(out, 64 * 1024))) {
+            writeZipBytes(z, "backup.json", meta.toString(2).getBytes(StandardCharsets.UTF_8));
+            if (!logLines.isEmpty() && importLog.exists()) {
+                writeZipFile(z, "importados_pasta.txt", importLog);
+            }
+            for (int i = 0; i < validDirs.size(); i++) {
+                File d = validDirs.get(i);
+                if (cb != null) cb.onProgress("Pacote " + (i + 1) + " de " + validDirs.size());
+                File[] fs = d.listFiles();
+                if (fs == null) continue;
+                for (File f : fs) {
+                    if (!f.isFile() || f.getName().endsWith(".tmp") || !isSafeSegment(f.getName())) continue;
+                    writeZipFile(z, "packs/" + d.getName() + "/" + f.getName(), f);
+                    filesWritten++;
+                }
+            }
+            z.finish();
+        }
+
+        JSONObject res = new JSONObject();
+        res.put("packs", normalPacks);
+        res.put("looseStickers", looseStickers);
+        res.put("totalStickers", totalStickers);
+        res.put("files", filesWritten);
+        res.put("importLogLines", logLines.size());
+        return res;
+    }
+
+    /**
+     * Restaura um backup .zip criado pelo app:
+     * - Valida entradas (bloqueia path traversal e limites excessivos).
+     * - Substitui pacotes normais com o mesmo id (mantendo outros pacotes locais).
+     * - Mescla a pasta "soltas" sem duplicar figurinhas já existentes.
+     * - Mescla importados_pasta.txt sem perder registros anteriores.
+     */
+    public static JSONObject restoreBackup(Context c, InputStream in, ProgressCb cb) throws Exception {
+        File tmp = new File(c.getCacheDir(), "restore_tmp_" + System.currentTimeMillis());
+        if (!tmp.mkdirs() && !tmp.exists()) throw new Exception("Não consegui criar pasta temporária");
+        try {
+            int entries = 0;
+            long totalBytes = 0;
+            byte[] buf = new byte[64 * 1024];
+
+            if (cb != null) cb.onProgress("Lendo arquivo de backup…");
+            try (ZipInputStream z = new ZipInputStream(new BufferedInputStream(in, 64 * 1024))) {
+                ZipEntry e;
+                while ((e = z.getNextEntry()) != null) {
+                    if (++entries > MAX_BACKUP_ENTRIES) throw new Exception("Backup grande demais (muitos arquivos)");
+                    if (e.isDirectory()) continue;
+                    String rawName = e.getName();
+                    if (rawName == null || rawName.isEmpty() || rawName.startsWith("/") || rawName.contains("\\") || rawName.contains("..")) {
+                        throw new Exception("Backup inválido: caminho não permitido");
+                    }
+
+                    File dest = null;
+                    if (rawName.equals("backup.json") || rawName.equals("importados_pasta.txt")) {
+                        dest = new File(tmp, rawName);
+                    } else if (rawName.startsWith("packs/")) {
+                        String[] parts = rawName.split("/");
+                        if (parts.length == 3 && isSafeSegment(parts[1]) && isSafeSegment(parts[2]) && !parts[2].endsWith(".tmp")) {
+                            dest = new File(new File(new File(tmp, "packs"), parts[1]), parts[2]);
+                        }
+                    }
+                    if (dest == null) continue;
+
+                    File parent = dest.getParentFile();
+                    if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                        throw new Exception("Falha ao preparar pasta de restauração");
+                    }
+                    long fileBytes = 0;
+                    try (FileOutputStream fos = new FileOutputStream(dest)) {
+                        int n;
+                        while ((n = z.read(buf)) > 0) {
+                            fileBytes += n;
+                            totalBytes += n;
+                            if (fileBytes > MAX_BACKUP_FILE_BYTES) throw new Exception("Arquivo dentro do backup excede 20 MB");
+                            if (totalBytes > MAX_BACKUP_TOTAL_BYTES) throw new Exception("Backup excede o limite de 500 MB");
+                            fos.write(buf, 0, n);
+                        }
+                    }
+                }
+            }
+
+            File metaFile = new File(tmp, "backup.json");
+            String author = "";
+            if (metaFile.exists()) {
+                JSONObject meta = readJsonFile(metaFile);
+                if (meta == null || !BACKUP_FORMAT.equals(meta.optString("format"))) {
+                    throw new Exception("Este arquivo .zip não é um backup válido do Figurinhas");
+                }
+                author = meta.optString("author", "");
+            }
+
+            File packsRoot = new File(tmp, "packs");
+            File[] found = packsRoot.listFiles();
+            List<File> validDirs = new ArrayList<>();
+            if (found != null) {
+                for (File d : found) {
+                    if (!d.isDirectory() || !isSafeSegment(d.getName())) continue;
+                    JSONObject p = readJsonFile(new File(d, "pack.json"));
+                    if (p == null || p.optJSONArray("stickers") == null) continue;
+                    validDirs.add(d);
+                }
+            }
+            if (validDirs.isEmpty()) {
+                throw new Exception("Nenhum pacote válido encontrado neste arquivo .zip");
+            }
+
+            int packsRestored = 0, looseAdded = 0, totalStickers = 0, importLogAdded = 0, missingFiles = 0;
+
+            synchronized (PackStore.class) {
+                ensureLoose(c);
+                for (int i = 0; i < validDirs.size(); i++) {
+                    File srcDir = validDirs.get(i);
+                    String id = srcDir.getName();
+                    if (cb != null) cb.onProgress("Restaurando " + (i + 1) + " de " + validDirs.size());
+                    JSONObject srcPack = readJsonFile(new File(srcDir, "pack.json"));
+                    if (srcPack == null) continue;
+
+                    if (LOOSE.equals(id) || isLoose(srcPack)) {
+                        int[] r = mergeLooseFromBackup(c, srcDir, srcPack);
+                        looseAdded += r[0];
+                        totalStickers += r[0];
+                        missingFiles += r[1];
+                    } else {
+                        File targetDir = dir(c, id);
+                        if (targetDir.exists()) {
+                            File[] oldFiles = targetDir.listFiles();
+                            if (oldFiles != null) for (File old : oldFiles) old.delete();
+                        } else {
+                            targetDir.mkdirs();
+                        }
+                        File[] srcFiles = srcDir.listFiles();
+                        if (srcFiles != null) {
+                            for (File sf : srcFiles) {
+                                if (!sf.isFile() || sf.getName().equals("pack.json") || !isSafeSegment(sf.getName())) continue;
+                                Files.copy(sf.toPath(), new File(targetDir, sf.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            }
+                        }
+                        JSONArray st = srcPack.optJSONArray("stickers");
+                        int cnt = 0;
+                        if (st != null) {
+                            for (int k = 0; k < st.length(); k++) {
+                                JSONObject s = st.optJSONObject(k);
+                                if (s != null && new File(targetDir, safe(s.optString("file"))).exists()) cnt++;
+                                else missingFiles++;
+                            }
+                        }
+                        srcPack.put("id", id);
+                        write(c, id, srcPack);
+                        packsRestored++;
+                        totalStickers += cnt;
+                    }
+                }
+
+                File backupLog = new File(tmp, "importados_pasta.txt");
+                if (backupLog.exists()) {
+                    File localLog = importLogFile(c);
+                    LinkedHashSet<String> merged = new LinkedHashSet<>(readLines(localLog));
+                    int before = merged.size();
+                    merged.addAll(readLines(backupLog));
+                    importLogAdded = merged.size() - before;
+                    if (importLogAdded > 0 || !localLog.exists()) {
+                        File tmpLog = new File(c.getFilesDir(), "importados_pasta.txt.tmp");
+                        try (FileOutputStream o = new FileOutputStream(tmpLog)) {
+                            for (String line : merged) o.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                        }
+                        tmpLog.renameTo(localLog);
+                    }
+                }
+            }
+
+            JSONObject res = new JSONObject();
+            res.put("packs", packsRestored);
+            res.put("looseAdded", looseAdded);
+            res.put("totalStickers", totalStickers);
+            res.put("missingFiles", missingFiles);
+            res.put("importLogAdded", importLogAdded);
+            res.put("author", author);
+            return res;
+        } finally {
+            deleteRecursive(tmp);
+        }
+    }
+
+    private static int[] mergeLooseFromBackup(Context c, File srcDir, JSONObject srcPack) throws Exception {
+        ensureLoose(c);
+        JSONObject local = read(c, LOOSE);
+        if (local == null) throw new Exception("Não consegui abrir a pasta de soltas");
+        File targetDir = dir(c, LOOSE);
+        targetDir.mkdirs();
+
+        JSONArray localSt = local.optJSONArray("stickers");
+        if (localSt == null) { localSt = new JSONArray(); local.put("stickers", localSt); }
+        Set<String> existingFiles = new HashSet<>();
+        Set<String> existingHashes = new HashSet<>();
+        for (int i = 0; i < localSt.length(); i++) {
+            JSONObject s = localSt.optJSONObject(i);
+            if (s == null) continue;
+            String fn = s.optString("file");
+            if (!fn.isEmpty()) existingFiles.add(fn);
+            String h = s.optString("hash");
+            if (h.isEmpty() && !fn.isEmpty()) {
+                File f = new File(targetDir, safe(fn));
+                if (f.exists()) h = sha1File(f);
+            }
+            if (h != null && !h.isEmpty()) existingHashes.add(h);
+        }
+
+        int added = 0, missing = 0;
+        JSONArray srcSt = srcPack.optJSONArray("stickers");
+        if (srcSt != null) {
+            for (int i = 0; i < srcSt.length(); i++) {
+                JSONObject s = srcSt.optJSONObject(i);
+                if (s == null) continue;
+                String origName = safe(s.optString("file"));
+                File srcFile = new File(srcDir, origName);
+                if (origName.isEmpty() || !srcFile.exists()) { missing++; continue; }
+
+                String h = s.optString("hash");
+                if (h.isEmpty()) h = sha1File(srcFile);
+                if (h != null && !h.isEmpty() && existingHashes.contains(h)) continue;
+
+                String targetName = (!existingFiles.contains(origName) && !new File(targetDir, origName).exists())
+                        ? origName : newFileName(targetDir);
+                Files.copy(srcFile.toPath(), new File(targetDir, targetName).toPath(), StandardCopyOption.REPLACE_EXISTING);
+
+                JSONObject copy = new JSONObject(s.toString());
+                copy.put("file", targetName);
+                if (h != null && !h.isEmpty()) {
+                    copy.put("hash", h);
+                    existingHashes.add(h);
+                }
+                existingFiles.add(targetName);
+                localSt.put(copy);
+                added++;
+            }
+        }
+        if (added > 0) {
+            bump(local);
+            write(c, LOOSE, local);
+        }
+        return new int[]{added, missing};
     }
 
     /* ===================== utilitários ===================== */

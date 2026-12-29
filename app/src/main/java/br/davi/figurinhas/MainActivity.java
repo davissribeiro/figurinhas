@@ -13,6 +13,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -42,21 +43,25 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 public class MainActivity extends Activity {
-    private static final int REQ_PICK = 10, REQ_WHATSAPP = 20, REQ_TREE = 40;
+    private static final int REQ_PICK = 10, REQ_WHATSAPP = 20, REQ_TREE = 40, REQ_BACKUP_EXPORT = 50, REQ_BACKUP_RESTORE = 60;
     private static final long MAX_SHARED_VIDEO = 200L * 1024 * 1024;
     private static final int MAX_IMPORT_FILE = 8 * 1024 * 1024;
     /** A página é servida por este endereço fictício (nada sai para a internet). */
@@ -77,6 +82,9 @@ public class MainActivity extends Activity {
     // Recorte automático
     private SubjectSegmenter segmenter;
     private String maskResult;
+
+    // Backup
+    private String pendingBackupAuthor = "";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -273,6 +281,14 @@ public class MainActivity extends Activity {
                 prefs().edit().putString("waTree", u.toString()).apply();
                 reply("tree", true, null);
             } catch (Exception e) { reply("tree", false, "Não consegui guardar a permissão da pasta: " + e.getMessage()); }
+        } else if (req == REQ_BACKUP_EXPORT) {
+            Uri u = (res == RESULT_OK && data != null) ? data.getData() : null;
+            if (u == null) { reply("backup_export", true, cancelado()); return; }
+            exportarBackup(u);
+        } else if (req == REQ_BACKUP_RESTORE) {
+            Uri u = (res == RESULT_OK && data != null) ? data.getData() : null;
+            if (u == null) { reply("backup_restore", true, cancelado()); return; }
+            restaurarBackup(u);
         } else if (req == REQ_WHATSAPP) {
             String msg;
             if (res == RESULT_OK) msg = "Pacote adicionado ao WhatsApp!";
@@ -404,10 +420,13 @@ public class MainActivity extends Activity {
 
     private void importarZip(InputStream in, String dest, Resumo r) throws Exception {
         int vistas = 0;
+        boolean ehBackup = false;
         try (ZipInputStream z = new ZipInputStream(in)) {
             ZipEntry e;
             while ((e = z.getNextEntry()) != null) {
-                if (e.isDirectory() || !e.getName().toLowerCase().endsWith(".webp")) continue;
+                if (e.isDirectory()) continue;
+                if ("backup.json".equals(e.getName())) { ehBackup = true; break; }
+                if (!e.getName().toLowerCase().endsWith(".webp")) continue;
                 vistas++;
                 r.total++;
                 progress("figurinha " + vistas + " do .zip");
@@ -415,7 +434,81 @@ public class MainActivity extends Activity {
                 catch (Exception ex) { r.falhas++; r.ultimoErro = String.valueOf(ex.getMessage()); }
             }
         }
-        if (vistas == 0) { r.falhas++; r.ultimoErro = "não há figurinhas (.webp) dentro do .zip"; }
+        if (ehBackup) {
+            r.falhas++;
+            r.ultimoErro = "este arquivo é um backup do Figurinhas; use Backup > Restaurar backup na tela inicial";
+        } else if (vistas == 0) {
+            r.falhas++;
+            r.ultimoErro = "não há figurinhas (.webp) dentro do .zip";
+        }
+    }
+
+    /* ===================== Backup completo (SAF) ===================== */
+
+    private String displayName(Uri u) {
+        try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+        } catch (Exception ignored) { }
+        return "backup.zip";
+    }
+
+    private void escolherDestinoBackup(String defaultAuthor) {
+        pendingBackupAuthor = defaultAuthor == null ? "" : defaultAuthor;
+        String carimbo = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE, "figurinhas-backup-" + carimbo + ".zip");
+        try { startActivityForResult(i, REQ_BACKUP_EXPORT); }
+        catch (ActivityNotFoundException e) { reply("backup_export", false, "Não encontrei o seletor de arquivos"); }
+    }
+
+    private void escolherArquivoBackup() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+        try { startActivityForResult(i, REQ_BACKUP_RESTORE); }
+        catch (ActivityNotFoundException e) { reply("backup_restore", false, "Não encontrei o seletor de arquivos"); }
+    }
+
+    private void exportarBackup(Uri u) {
+        String author = pendingBackupAuthor;
+        pendingBackupAuthor = "";
+        new Thread(() -> {
+            try {
+                OutputStream out = getContentResolver().openOutputStream(u);
+                if (out == null) throw new Exception("Não consegui gravar no destino escolhido");
+                JSONObject res;
+                try {
+                    res = PackStore.exportBackup(this, out, author, this::progress);
+                } finally {
+                    try { out.close(); } catch (Exception ignored) { }
+                }
+                long bytes = -1;
+                try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && !c.isNull(0)) bytes = c.getLong(0);
+                } catch (Exception ignored) { }
+                res.put("bytes", bytes);
+                res.put("fileName", displayName(u));
+                reply("backup_export", true, res);
+            } catch (Exception e) {
+                reply("backup_export", false, "Falha ao exportar backup: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    private void restaurarBackup(Uri u) {
+        new Thread(() -> {
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                if (in == null) throw new Exception("Não consegui abrir o arquivo selecionado");
+                JSONObject res = PackStore.restoreBackup(this, in, this::progress);
+                res.put("fileName", displayName(u));
+                reply("backup_restore", true, res);
+            } catch (Exception e) {
+                reply("backup_restore", false, "Falha ao restaurar backup: " + e.getMessage());
+            }
+        }).start();
     }
 
     /* ===================== Pasta de figurinhas do WhatsApp ===================== */
@@ -442,7 +535,7 @@ public class MainActivity extends Activity {
     }
 
     /** Registro das figurinhas da pasta que já foram importadas (nome|tamanho). */
-    private File arqImportados() { return new File(getFilesDir(), "importados_pasta.txt"); }
+    private File arqImportados() { return PackStore.importLogFile(this); }
 
     private synchronized Set<String> importados() {
         Set<String> s = new HashSet<>();
@@ -725,6 +818,14 @@ public class MainActivity extends Activity {
             sharedKind = "";
             if (us.isEmpty()) { reply("import", true, cancelado()); return; }
             importarUris(us, PackStore.LOOSE);
+        }
+
+        // ----- backup completo -----
+        @JavascriptInterface public void exportBackup(String defaultAuthor) {
+            runOnUiThread(() -> MainActivity.this.escolherDestinoBackup(defaultAuthor));
+        }
+        @JavascriptInterface public void restoreBackup() {
+            runOnUiThread(MainActivity.this::escolherArquivoBackup);
         }
 
         // ----- pasta do WhatsApp -----
